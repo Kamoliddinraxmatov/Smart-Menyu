@@ -376,3 +376,27 @@
       #C9A35C);
   color: #1A140C;
 }
+.h-bg {
+  background-image: url(../img/m/bg-hot-soft.jpg);
+  filter: none;
+  transform: none;
+}
+.lux .h-rest {
+  background:
+    linear-gradient(
+      135deg,
+      rgba(214, 179, 112, .14),
+      rgba(23, 20, 18, .9));
+}
+.lux .h-ic {
+  background: rgba(13, 11, 10, .82);
+}
+.lux .h-how {
+  background: rgba(23, 20, 18, .9);
+}
+.lux .h-rest,
+.lux .h-ic,
+.lux .h-how {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

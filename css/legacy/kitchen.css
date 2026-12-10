@@ -939,3 +939,8 @@ body.kds {
   color: #fff;
   border-color: var(--ok);
 }
+.kbar {
+  background: rgba(11, 9, 8, .95);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
