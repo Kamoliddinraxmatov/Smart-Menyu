@@ -47,3 +47,18 @@ for (const f of readdirSync("css").filter((n) => n.endsWith(".css"))) {
   writeFileSync(`css/legacy/${f}`, c.code);
 }
 console.log("css/legacy/*.css");
+
+// version.json: sayt kodining xeshi. Ochiq turgan planshet uni har necha daqiqada tekshiradi (js/update.js)
+// va o'zgargan bo'lsa, bo'sh turgan paytda sahifani o'zi qayta yuklaydi.
+{
+  const { createHash } = await import("node:crypto");
+  const list = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? list(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+  const files = [
+    ...readdirSync(".").filter((n) => /\.(html|webmanifest)$/.test(n) || n === "sw.js"),
+    ...["js", "css", "vendor"].flatMap(list),
+  ].filter((f) => /\.(html|js|css|webmanifest)$/.test(f)).sort();
+  const h = createHash("sha256");
+  for (const f of files) h.update(f + "\0").update(readFileSync(f)).update("\0");
+  writeFileSync("version.json", JSON.stringify({ v: h.digest("hex").slice(0, 16) }) + "\n");
+  console.log("version.json", files.length, "fayl");
+}
