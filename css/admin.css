@@ -344,7 +344,7 @@ button.wb-li { width: 100%; text-align: left; font: inherit; color: inherit; bac
 .fp { padding: 12px 8px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--text); display: grid; gap: 2px; text-align: center; min-width: 0; }
 .fp b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp small { color: var(--muted); font-size: 12px; }
-.fp.on { border-color: var(--brand-light, var(--gold)); background: rgba(var(--brand-rgb, 214,179,112), .16); }
+.fp.on { border-color: var(--gold); background: var(--gold-soft); }
 .fp-classic b { font-family: var(--serif, Georgia, serif); font-weight: 600; }
 .fp-elegant b { font-family: var(--serif, Georgia, serif); font-style: italic; font-weight: 500; }
 .fp-modern b { font-weight: 900; text-transform: uppercase; letter-spacing: .06em; font-size: 15px; }
