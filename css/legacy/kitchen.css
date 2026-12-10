@@ -944,3 +944,10 @@ body.kds {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+.kstart-hero {
+  width: min(560px, 100%);
+  margin-bottom: 14px;
+}
+.kstart .powered {
+  margin-top: 6px;
+}

@@ -204,3 +204,6 @@ body.kds {
 .kt-items li.done .kt-tick { background: var(--ok); color: #fff; border-color: var(--ok); }
 /* Tezlik: yuqori panel xiralashtirishsiz (deyarli to'q fon, ko'rinish bir xil) */
 .kbar { background: rgba(11,9,8,.95); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Restoran brendi: oshxona boshlash ekrani */
+.kstart-hero { width: min(560px, 100%); margin-bottom: 14px; }
+.kstart .powered { margin-top: 6px; }

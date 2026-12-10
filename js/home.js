@@ -2,7 +2,7 @@
 import { createStore } from "./sync.js";
 import { activate, leaveDemo, daysLeft } from "./license.js";
 import { prettyId } from "./crypto.js";
-import { getRid, esc, link, applyBrand, logoHtml, connBadge, modal, toast, registerSW } from "./common.js";
+import { getRid, esc, link, applyBrand, logoHtml, brandHero, poweredBy, connBadge, modal, toast, registerSW } from "./common.js";
 
 const ACT = await activate();
 const rid = ACT.rid;
@@ -56,17 +56,11 @@ function render() {
         ${connBadge(S.online).replace(/>(Onlayn|Aloqa yo'q)</, `>${tr(S.online ? "on" : "off")}<`)}
       </div>
     </header>
-    <section class="h-rest">
-      ${logoHtml(r, "logo logo-xl")}
-      <div>
-        <small>${tr("rest")}</small>
-        <h1>${esc(r.name)}</h1>
-        <p>${esc(r.slogan || "")}</p>
-        ${ACT.demo
-          ? `<p class="h-code">${tr("demo")} · <button class="link" id="activate">${tr("connect")}</button></p>`
-          : ""}
-      </div>
-    </section>
+    ${brandHero(S.config, {
+      kicker: tr("rest"),
+      cls: "h-brand",
+      extra: ACT.demo ? `<p class="h-code">${tr("demo")} · <button class="link" id="activate">${tr("connect")}</button></p>` : ""
+    })}
     <section class="h-apps">
       <a class="h-app a-waiter" href="${link("waiter.html", rid)}" style="--pic:url('${new URL("img/m/steak-veg.jpg", location.href)}')">
         <span class="h-ic">🧑‍💼</span><b>${tr("waiter")}</b><small>${tr("waiterT")}</small><i>${tr("open")}</i>
@@ -74,7 +68,7 @@ function render() {
       <a class="h-app a-kitchen" href="${link("kitchen.html", rid)}" style="--pic:url('${new URL("img/m/ramen3.jpg", location.href)}')">
         <span class="h-ic">👨‍🍳</span><b>${tr("kitchen")}</b><small>${tr("kitchenT")}</small><i>${tr("open")}</i>
       </a>
-      <a class="h-app a-admin" href="${link("admin.html", rid)}" style="--pic:url('${new URL("img/m/negroni.jpg", location.href)}')">
+      <a class="h-app a-admin" href="${link("admin.html", rid)}" style="--pic:url('${new URL("img/m/boshqaruv.jpg", location.href)}')">
         <span class="h-ic">⚙️</span><b>${tr("admin")}</b><small>${tr("adminT")}</small><i>${tr("open")}</i>
       </a>
     </section>
@@ -90,7 +84,7 @@ function render() {
       <h2>${tr("how")}</h2>
       <ol>${["h1", "h2", "h3", "h4"].map((k) => `<li>${tr(k)}</li>`).join("")}</ol>
     </section>
-    <footer class="h-foot">Smart Menyu © ${new Date().getFullYear()} · ${tr("foot")}</footer>
+    <footer class="h-foot">${esc(r.name)} © ${new Date().getFullYear()}${poweredBy()}</footer>
   </div>`;
   app.querySelector("#activate")?.addEventListener("click", leaveDemo);
   app.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => {

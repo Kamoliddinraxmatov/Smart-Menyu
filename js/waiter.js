@@ -3,7 +3,7 @@ import { createStore, newId } from "./sync.js";
 import { activate } from "./license.js";
 import { createWinback, normCode, fmtDay, fmtPhone, phoneOk, loadQrLib, qrData, couponActive } from "./winback.js";
 import {
-  getRid, esc, money, fullName, initials, ago, clock, shortNo, orderTotal, applyBrand, logoHtml, itemVisual,
+  getRid, esc, money, fullName, initials, ago, clock, shortNo, orderTotal, applyBrand, logoHtml, brandHero, brandCover, poweredBy, itemVisual,
   unlockAudio, chime, vibrate, keepAwake, toast, modal, confirmBox, connBadge, registerSW, link
 } from "./common.js";
 import { LANGS, t as T, setLang, getLang, itemName, itemDesc, catName, catTagline, weightText, noteLabel, optName } from "./i18n.js";
@@ -331,12 +331,12 @@ const callText = (c) => (c.type === "bill" ? "🧾 hisobni so'ramoqda" : "🙋 o
 
 function renderLogin() {
   const r = cfg().restaurant;
-  const loginBg = cfg().categories.find((c) => c.hero)?.hero || "";
+  const loginBg = brandCover(cfg());
   app.innerHTML = `
-  <div class="login" style="--login-bg:url('${esc(absUrl(loginBg))}')">
+  <div class="login" style="--login-bg:url('${esc(loginBg)}')">
     <a class="login-back" href="${link("index.html", rid)}">← ${L("Orqaga", "Назад", "Back")}</a>
     <div class="login-card">
-      <div class="login-brand">${logoHtml(r, "logo logo-xl")}<h1>${esc(r.name)}</h1><p>${esc(r.slogan || "")}</p></div>
+      ${brandHero(cfg(), { cls: "bh-sm login-hero" })}
       <h2>${L("Ofitsiant, ismingizni tanlang", "Официант, выберите своё имя", "Waiter, choose your name")}</h2>
       <div class="waiter-grid">
         ${cfg().waiters.map((w) => `
@@ -346,6 +346,7 @@ function renderLogin() {
           </button>`).join("") || `<p class="empty">${L("Admin panelda ofitsiantlarni qo'shing.", "Добавьте официантов в админ-панели.", "Add waiters in the admin panel.")}</p>`}
       </div>
       <div class="login-foot">${connBadge(S.online)} <a href="${link("index.html", rid)}">Bosh sahifa</a></div>
+      ${poweredBy()}
     </div>
   </div>`;
   softBg(app.querySelector(".login"), "--login-soft", absUrl(loginBg), 0.68);

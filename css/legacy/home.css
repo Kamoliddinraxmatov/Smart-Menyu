@@ -400,3 +400,36 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+.h-brand {
+  margin-bottom: 22px;
+  padding: 46px 22px 36px;
+}
+.h-brand .h-code {
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.h-top .h-logo {
+  gap: 8px;
+  font-size: 14px;
+  opacity: .8;
+}
+.h-top .h-logo img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.lux .h-top .h-logo b {
+  font-family:
+    Inter,
+    system-ui,
+    sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+.h-foot {
+  display: grid;
+  gap: 6px;
+}
