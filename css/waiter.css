@@ -605,3 +605,11 @@ body.lux {
 /* Taom alohida tayyor bo'lganda */
 .ticket li.rdy span:first-child { color: var(--ok); font-weight: 700; }
 .ready-rest { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+/* Restoran brendi: kirish ekrani */
+.login-hero { margin: -14px -12px 26px; }
+.login-card h2 { color: var(--brand-light, var(--gold)); }
+.login .avatar-lg { background: linear-gradient(145deg, var(--brand-light, var(--gold)), var(--brand, #9C7A3C)); color: var(--brand-ink, #1a1208); box-shadow: 0 8px 22px rgba(var(--brand-rgb, 0,0,0), .35); }
+.login .waiter-card:hover, .login .waiter-card:active { border-color: var(--brand-light, var(--gold)); background: rgba(var(--brand-rgb, 214,179,112), .14); }
+.login .powered { margin-top: 14px; }
+@media (max-width: 760px) { .login-hero { margin: -10px -4px 22px; } }
+@media (max-width: 760px) { .login { padding-top: 86px; } }

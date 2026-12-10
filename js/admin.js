@@ -3,7 +3,7 @@ import { createStore, newId } from "./sync.js";
 import { activate, restaurantKey, brokerUrl, brokerOpts, V2 } from "./license.js";
 import { newEphemeral, wrapFor, fingerprint } from "./crypto.js";
 import {
-  getRid, saveFile, esc, money, fullName, initials, clock, orderTotal, applyBrand, logoHtml, itemVisual,
+  getRid, saveFile, esc, money, fullName, initials, clock, orderTotal, applyBrand, logoHtml, brandHero, BRAND_FONTS, itemVisual,
   toast, modal, confirmBox, connBadge, fileToDataUrl, cropImage, link, registerSW,
   ADMIN_PASS_RULE, adminPassOk
 } from "./common.js";
@@ -192,7 +192,7 @@ function renderLock() {
 function tabBrand(c) {
   const r = cfg().restaurant;
   c.innerHTML = `
-  <div class="page-head"><h1>Restoran va brend</h1><p>Logo, nom va rang ofitsiant planshetida, oshxona ekranida va mijoz hisobida ko'rinadi.</p></div>
+  <div class="page-head"><h1>Restoran va brend</h1><p>Logo, muqova rasmi, nom shrifti va rang: restoraningizning o'z dizayni. Bosh sahifada, ofitsiant va oshxona ekranlarida, mijoz hisobida ko'rinadi.</p></div>
   <div class="cols">
     <div class="card">
       <div class="logo-edit">
@@ -203,7 +203,16 @@ function tabBrand(c) {
           <p class="hint">Kvadrat PNG yoki JPG, avtomatik kichraytiriladi.</p>
         </div>
       </div>
+      <div class="img-edit cover-edit">
+        <div class="cover-thumb"${r.cover ? ` style="background-image:url('${esc(r.cover)}')"` : ""}>${r.cover ? "" : "<span>Muqova yo'q</span>"}</div>
+        <div>
+          <label class="btn btn-ghost">🖼 Muqova rasmi<input type="file" accept="image/*" id="cover" class="file-overlay"></label>
+          ${r.cover ? `<button class="btn btn-ghost" id="rmCover">O'chirish</button>` : ""}
+          <p class="hint">Restoran zali, fasadi yoki eng mashhur taomi. Yotiq rasm (16:9). Yuklanmasa, menyudagi birinchi bo'lim rasmi ishlatiladi.</p>
+        </div>
+      </div>
       <label class="field"><span>Restoran nomi</span><input type="text" data-r="name" value="${esc(r.name)}"></label>
+      <div class="field"><span>Nom shrifti</span><div class="font-pick">${BRAND_FONTS.map(([k, t]) => `<button class="fp fp-${k} ${(r.font || "classic") === k ? "on" : ""}" data-font="${k}"><b>${esc(r.name || "Restoran")}</b><small>${t}</small></button>`).join("")}</div></div>
       <label class="field"><span>Shior</span><input type="text" data-r="slogan" value="${esc(r.slogan || "")}"></label>
       <div class="row2">
         <label class="field"><span>Brend rangi</span><div class="color-row"><input type="color" data-r="color" value="${esc(r.color)}"><div class="swatches">${["#B4232A", "#0E7C66", "#1F4E8C", "#C26A00", "#6B2FA3", "#1E1B18", "#A3195B", "#2E7D32"].map((x) => `<button style="background:${x}" data-color="${x}"></button>`).join("")}</div></div></label>
@@ -222,6 +231,7 @@ function tabBrand(c) {
     </div>
     <div class="preview">
       <div class="label">Ko'rinishi</div>
+      ${brandHero(cfg(), { kicker: "Restoran", cls: "bh-sm pv-hero" })}
       <div class="pv-tablet">
         <div class="pv-bar">${logoHtml(r)}<div><b>${esc(r.name)}</b><small>${esc(r.slogan || "")}</small></div></div>
         <div class="pv-body">
@@ -233,8 +243,18 @@ function tabBrand(c) {
   </div>`;
   c.querySelectorAll("[data-r]").forEach((inp) => inp.addEventListener(inp.type === "color" ? "input" : "change", () => {
     mutate((x) => { x.restaurant[inp.dataset.r] = inp.type === "number" ? Number(inp.value) : inp.value; });
-    if (inp.type === "color" || inp.dataset.r === "name") render();
+    if (inp.type === "color" || inp.dataset.r === "name" || inp.dataset.r === "slogan") render();
   }));
+  c.querySelectorAll("[data-font]").forEach((b) => b.addEventListener("click", () => { mutate((x) => { x.restaurant.font = b.dataset.font; }); render(); }));
+  c.querySelector("#cover").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const url = await cropImage(f, { ratio: 16 / 9, outW: 1280, quality: 0.72, title: "Muqova rasmini qirqish" });
+    e.target.value = "";
+    if (!url) return;
+    mutate((x) => { x.restaurant.cover = url; }, "Muqova saqlandi");
+    render();
+  });
+  c.querySelector("#rmCover")?.addEventListener("click", () => { mutate((x) => { x.restaurant.cover = ""; }); render(); });
   c.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => { mutate((x) => { x.restaurant.color = b.dataset.color; }); render(); }));
   c.querySelector("#adminPin").addEventListener("change", (e) => {
     const v = e.target.value.trim();
@@ -244,7 +264,7 @@ function tabBrand(c) {
   c.querySelector("#logo").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
     let url;
-    try { url = await fileToDataUrl(f, 256, 0.85); } catch { return toast("Bu rasmni ochib bo'lmadi. JPG yoki PNG tanlang.", { kind: "error" }); }
+    try { url = await fileToDataUrl(f, 320, 0.85); } catch { return toast("Bu rasmni ochib bo'lmadi. JPG yoki PNG tanlang.", { kind: "error" }); }
     mutate((x) => { x.restaurant.logo = url; }, "Logo saqlandi");
     render();
   });

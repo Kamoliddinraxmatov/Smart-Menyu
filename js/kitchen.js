@@ -2,7 +2,7 @@
 import { createStore } from "./sync.js";
 import { activate } from "./license.js";
 import {
-  getRid, esc, fullName, clock, shortNo, applyBrand, logoHtml,
+  getRid, esc, fullName, clock, shortNo, applyBrand, logoHtml, brandHero, brandCover, poweredBy,
   unlockAudio, audioReady, chime, keepAwake, toast, modal, connBadge, registerSW, link
 } from "./common.js";
 
@@ -109,13 +109,12 @@ function render() {
 function renderStart() {
   const r = cfg().restaurant;
   app.innerHTML = `
-  <div class="kstart" style="--kbg:url('${esc(absUrl(cfg().categories.find((c) => c.hero)?.hero || ""))}')">
-    ${logoHtml(r, "logo logo-xl")}
-    <h1>${esc(r.name)}</h1>
-    <p>Oshxona ekrani</p>
+  <div class="kstart" style="--kbg:url('${esc(brandCover(cfg()))}')">
+    ${brandHero(cfg(), { kicker: "Oshxona ekrani", cls: "bh-sm kstart-hero" })}
     <button class="btn btn-primary btn-lg" id="go">▶ Ishni boshlash</button>
     <small>Yangi buyurtmalarda ovozli signal chalinadi. ${connBadge(S.online)}</small>
     <a href="${link("index.html", rid)}">Bosh sahifa</a>
+    ${poweredBy()}
   </div>`;
   app.querySelector("#go").addEventListener("click", () => {
     unlockAudio();

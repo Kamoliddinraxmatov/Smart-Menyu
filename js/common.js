@@ -70,13 +70,29 @@ function shade(hex, amt) {
   return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 }
 
+function hexRgb(hex) {
+  let c = hex.replace("#", "");
+  if (c.length === 3) c = c.split("").map((x) => x + x).join("");
+  const n = parseInt(c, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+
 export function applyBrand(restaurant) {
   const color = /^#[0-9a-f]{3,6}$/i.test(restaurant?.color || "") ? restaurant.color : "#B4232A";
   const root = document.documentElement.style;
+  const rgb = hexRgb(color);
+  const L = lum(rgb);
+  // Qorong'i fonda o'qiladigan ochroq varianti (to'q ranglar ko'proq ochiladi)
+  const light = shade(color, L < 0.25 ? 0.55 : L < 0.45 ? 0.35 : 0.12);
   root.setProperty("--brand", color);
   root.setProperty("--brand-dark", shade(color, -0.25));
   root.setProperty("--brand-soft", shade(color, 0.88));
   root.setProperty("--brand-mid", shade(color, 0.6));
+  root.setProperty("--brand-light", light);
+  root.setProperty("--brand-rgb", rgb.join(","));
+  root.setProperty("--brand-light-rgb", hexRgb(light).join(","));
+  root.setProperty("--brand-ink", L > 0.6 ? "#1A140C" : "#fff");
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = color;
 }
@@ -86,6 +102,36 @@ export function logoHtml(restaurant, cls = "logo") {
   const letter = (restaurant?.name || "M").trim()[0] || "M";
   return `<span class="${cls} logo-letter">${esc(letter.toUpperCase())}</span>`;
 }
+
+// Restoranning o'z brendi: muqova rasmi, katta logo, nom shrifti, bezak chizig'i.
+// Muqova yuklanmagan bo'lsa, birinchi bo'lim rasmi restoran rangida bo'yaladi.
+export const BRAND_FONTS = [
+  ["classic", "Klassik"],
+  ["modern", "Zamonaviy"],
+  ["elegant", "Nafis"]
+];
+export function brandCover(cfg) {
+  const u = cfg?.restaurant?.cover || (cfg?.categories || []).find((c) => c.hero)?.hero || "";
+  if (!u) return "";
+  try { return u.startsWith("data:") ? u : new URL(u, location.href).href; } catch { return u; }
+}
+export function brandHero(cfg, { kicker = "", extra = "", cls = "" } = {}) {
+  const r = cfg.restaurant || {};
+  const font = BRAND_FONTS.some(([k]) => k === r.font) ? r.font : "classic";
+  const cover = brandCover(cfg);
+  return `<section class="bh bh-${font} ${cls}">
+    <div class="bh-cover"${cover ? ` style="background-image:url('${esc(cover)}')"` : ""}></div>
+    <div class="bh-in">
+      <div class="bh-logo">${logoHtml(r, "bh-l")}</div>
+      ${kicker ? `<small class="bh-kicker">${esc(kicker)}</small>` : ""}
+      <h1 class="bh-name">${esc(r.name || "")}</h1>
+      <div class="bh-orn"><i></i><b></b><i></i></div>
+      ${r.slogan ? `<p class="bh-slogan">${esc(r.slogan)}</p>` : ""}
+      ${extra}
+    </div>
+  </section>`;
+}
+export const poweredBy = () => `<div class="powered">Powered by <b>Smart Menyu</b></div>`;
 
 export function itemVisual(item, cls = "thumb") {
   if (item.img) return `<div class="${cls}" style="background-image:url('${esc(item.img)}')"></div>`;

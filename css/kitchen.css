@@ -202,3 +202,6 @@ body.kds {
 /* Har bir taomni alohida "Tayyor" qilish */
 .kt-tick { flex: none; align-self: center; min-width: 46px; height: 40px; padding: 0 12px; border-radius: 12px; display: grid; place-items: center; border: 1px solid rgba(34,197,94,.45); color: var(--ok); font-weight: 800; font-size: 16px; white-space: nowrap; }
 .kt-items li.done .kt-tick { background: var(--ok); color: #fff; border-color: var(--ok); }
+/* Restoran brendi: oshxona boshlash ekrani */
+.kstart-hero { width: min(560px, 100%); margin-bottom: 14px; }
+.kstart .powered { margin-top: 6px; }

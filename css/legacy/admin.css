@@ -1317,3 +1317,76 @@ label:has(> .file-overlay) {
 .wb-li .li-main .wb-code {
   display: inline;
 }
+.cover-thumb {
+  width: 160px;
+  height: 90px;
+  flex: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .05) center/cover no-repeat;
+  border: 1px dashed var(--line);
+  display: grid;
+  place-items: center;
+}
+.cover-thumb span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.font-pick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.fp {
+  padding: 12px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .04);
+  color: var(--text);
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  min-width: 0;
+}
+.fp b {
+  font-size: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.fp.on {
+  border-color: var(--brand-light, var(--gold));
+  background: rgba(var(--brand-rgb, 214,179,112), .16);
+}
+.fp-classic b {
+  font-family: var(--serif, Georgia, serif);
+  font-weight: 600;
+}
+.fp-elegant b {
+  font-family: var(--serif, Georgia, serif);
+  font-style: italic;
+  font-weight: 500;
+}
+.fp-modern b {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-size: 15px;
+}
+.pv-hero {
+  margin-bottom: 14px;
+}
+div.field {
+  display: block;
+  margin-bottom: 14px;
+}
+div.field > span {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
