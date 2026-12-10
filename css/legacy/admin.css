@@ -1644,8 +1644,8 @@ button.wb-li {
   font-size: 12px;
 }
 .fp.on {
-  border-color: var(--brand-light, var(--gold));
-  background: rgba(var(--brand-rgb, 214,179,112), .16);
+  border-color: var(--gold);
+  background: var(--gold-soft);
 }
 .fp-classic b {
   font-family: var(--serif, Georgia, serif);
