@@ -51,11 +51,13 @@
 
   // ================= 1) Veb qism =================
   var webBase = null, webNew = false;
+  // Internetsiz ochilgan bo'lsa, sahifa keshdan (eski bo'lishi mumkin) — internet qaytgach bir marta yangilab olamiz
+  var startedOffline = !online();
   function webCheck() {
     if (!online() || !window.fetch) return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j || !j.v) return;
-      if (webBase === null) webBase = j.v;
+      if (webBase === null) { webBase = j.v; if (startedOffline) webNew = true; }
       else if (j.v !== webBase) webNew = true;
     }, function () {});
   }
