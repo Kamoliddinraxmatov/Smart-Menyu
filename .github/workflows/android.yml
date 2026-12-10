@@ -39,7 +39,7 @@ jobs:
         run: |
           npm i --no-save --no-audit --no-fund esbuild@0.24.0
           node tools/build-legacy.mjs
-          git diff --exit-code -- js/legacy css/legacy vendor/legacy || { echo "js/ o'zgargan: node tools/build-legacy.mjs ni ishga tushirib, natijani commit qiling"; exit 1; }
+          git diff --exit-code -- js/legacy css/legacy vendor/legacy version.json || { echo "js/ o'zgargan: node tools/build-legacy.mjs ni ishga tushirib, natijani commit qiling"; exit 1; }
 
       - name: Veb fayllarni ilovaga ko'chirish
         run: |
@@ -76,7 +76,10 @@ jobs:
         run: npx cap sync android
 
       - name: Oshxona xizmati (ekran o'chiq bo'lsa ham yangi buyurtmada signal va ekran yonadi)
-        run: python3 tools/patch-android.py app/android
+        run: |
+          export SM_NATIVE=$(sh tools/native-hash.sh)
+          echo "SM_NATIVE=$SM_NATIVE" >> "$GITHUB_ENV"
+          python3 tools/patch-android.py app/android
 
       - name: Egasi ilovasini tayyorlash
         working-directory: app-owner
@@ -159,10 +162,18 @@ jobs:
             [ "$got" = "$want" ] || { echo "::error::$f doimiy kalit bilan imzolanmadi"; exit 1; }
           done
 
+      - name: Yangilanish ma'lumoti (planshet shuni o'qib, APK'ni o'zi yangilaydi)
+        run: |
+          printf '{"tag":"v1.0.%s","versionCode":%s,"native":"%s","sha256":"%s","size":%s}\n' \
+            "${{ github.run_number }}" "${{ github.run_number }}" "$SM_NATIVE" \
+            "$(sha256sum SmartMenyu.apk | cut -d' ' -f1)" "$(stat -c%s SmartMenyu.apk)" > SmartMenyu.json
+          cat SmartMenyu.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: SmartMenyu-apk
           path: |
+            SmartMenyu.json
             SmartMenyu.apk
             SmartMenyuEgasi.apk
             SmartMenyuAgent.apk
@@ -178,4 +189,5 @@ jobs:
             SmartMenyu.apk
             SmartMenyuEgasi.apk
             SmartMenyuAgent.apk
+            SmartMenyu.json
           make_latest: true
