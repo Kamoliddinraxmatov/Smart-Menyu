@@ -349,6 +349,7 @@ function renderLogin() {
       ${poweredBy()}
     </div>
   </div>`;
+  softBg(app.querySelector(".login"), "--login-soft", absUrl(loginBg), 0.68);
   app.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => {
     unlockAudio();
     const w = waiterById(b.dataset.w);
@@ -441,6 +442,7 @@ function renderTables() {
     // ofitsiant tanlash oynasiga qaytadi (boshqa ofitsiant o'z ismini tanlashi mumkin)
     saveMe(null); ui.view = "tables"; render(); window.scrollTo(0, 0);
   });
+  softBg(app.querySelector(".tv-bg"), "--tv-soft", absUrl(cfg().categories.find((c) => c.hero)?.hero || ""), 0.78);
   app.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => { ui.filter = b.dataset.filter; render(); }));
   app.querySelectorAll("[data-table]").forEach((b) => b.addEventListener("click", () => tableTap(b.dataset.table)));
   app.querySelectorAll("[data-callok]").forEach((b) => b.addEventListener("click", () => { store.setCall(b.dataset.callok, null); render(); }));
@@ -768,6 +770,39 @@ function syncTopbarHeight() {
 }
 window.addEventListener("resize", syncTopbarHeight);
 
+// ---------- Xira fon (tezlik uchun) ----------
+// CSS'dagi blur(26px) har kadrda butun ekranni qayta xiralashtirardi va eski planshetni qotirardi.
+// O'rniga rasmni bir marta kichkina (48×36) qilib, qoraytirib chizamiz: brauzer uni cho'zganda o'zi silliq-xira ko'rinadi.
+// Ishlamasa (masalan boshqa saytdagi rasm), eski CSS filter o'z holicha qoladi.
+const softCache = new Map();
+function softBg(el, prop, url, dark) {
+  if (!el || !url) return;
+  const key = url + "|" + dark;
+  const apply = (d) => { el.style.setProperty(prop, `url("${d}")`); el.classList.add("soft"); };
+  if (softCache.has(key)) { if (softCache.get(key)) apply(softCache.get(key)); return; }
+  const im = new Image();
+  im.onload = () => {
+    let d = "";
+    try {
+      // ikki bosqichda kichraytiramiz: to'g'ridan-to'g'ri 48px ga tushirsa, rang dog'lari chiqadi
+      const mid = document.createElement("canvas");
+      mid.width = 192; mid.height = Math.max(1, Math.round(192 * im.naturalHeight / im.naturalWidth));
+      mid.getContext("2d").drawImage(im, 0, 0, mid.width, mid.height);
+      const c = document.createElement("canvas");
+      c.width = 48; c.height = Math.max(1, Math.round(48 * mid.height / mid.width));
+      const x = c.getContext("2d");
+      x.drawImage(mid, 0, 0, c.width, c.height);
+      x.fillStyle = `rgba(0,0,0,${dark})`;
+      x.fillRect(0, 0, c.width, c.height);
+      d = c.toDataURL("image/png");
+    } catch { d = ""; }
+    softCache.set(key, d);
+    if (d && el.isConnected) apply(d);
+  };
+  im.onerror = () => softCache.set(key, "");
+  im.src = url;
+}
+
 // ---------- Kayfiyat foni ----------
 let moodUrl = null;
 let moodFlip = 0;
@@ -864,12 +899,45 @@ function heroHtml(c, count) {
 }
 
 // Rasmlar faqat ekranga yaqinlashganda yuklanadi: kuchsiz planshetda xotira to'lib, menyu qotmasin
+// Rasm avval to'liq yuklanib, ochib qo'yiladi, keyin bir zumda ko'rsatiladi: sekin internetda tepadan pastga asta chizilmaydi.
+// Rasm o'zi o'zgarmaydi (o'sha fayl, o'sha sifat).
+const imgReady = new Map();
+function loadImg(u) {
+  if (!imgReady.has(u)) {
+    imgReady.set(u, new Promise((res) => {
+      const im = new Image();
+      im.decoding = "async";
+      im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(true));
+      im.onerror = () => { imgReady.delete(u); res(false); };
+      im.src = u;
+    }));
+  }
+  return imgReady.get(u);
+}
 function showImg(d) {
   const u = d.dataset.img;
   if (!u) return;
-  d.style.backgroundImage = `url('${u.replace(/'/g, "%27")}')`;
   d.removeAttribute("data-img");
-  seenImg.add(u);
+  const put = () => { d.style.backgroundImage = `url('${u.replace(/'/g, "%27")}')`; d.classList.remove("img-wait"); seenImg.add(u); };
+  if (seenImg.has(u) || /^data:/.test(u)) return put();
+  d.classList.add("img-wait");
+  loadImg(u).then(put);
+}
+
+// Menyudagi hamma rasmlarni orqada, birin-ketin planshet xotirasiga yuklab qo'yamiz (faqat hali yo'qlarini).
+// Keyingi safar menyu internetsiz ham, sekin internetda ham bir zumda ochiladi.
+let warmed = false;
+function warmImages() {
+  if (warmed || !window.caches || !navigator.serviceWorker?.controller) return;
+  warmed = true;
+  const urls = [...new Set([...cfg().items.map((i) => i.img), ...cfg().categories.flatMap((c) => [c.bg, c.hero])]
+    .filter((u) => u && !/^data:/.test(u)).map((u) => new URL(u, location.href).href)
+    .filter((u) => new URL(u).origin === location.origin))];
+  caches.open("menyu-img-v1").then(async (c) => {
+    for (const u of urls) {
+      try { if (!(await c.match(u))) { const r = await fetch(u); if (r.ok) await r.blob(); } } catch {}
+    }
+  }).catch(() => {});
 }
 // Menyu o'z ichida suriladimi (katta ekran) yoki butun sahifa suriladimi (planshet tik holatda)
 function scroller(el) {
@@ -882,7 +950,7 @@ function lazyImages(root) {
   imgObserver?.disconnect();
   imgObserver = new IntersectionObserver((entries) => {
     entries.forEach((e) => { if (e.isIntersecting) { showImg(e.target); imgObserver.unobserve(e.target); } });
-  }, { root: scroller(root), rootMargin: "800px 0px" });
+  }, { root: scroller(root), rootMargin: "1200px 0px" });
   list.forEach((d) => imgObserver.observe(d));
 }
 
@@ -916,6 +984,7 @@ function renderGrid() {
     </section>`).join("");
 
   lazyImages(el);
+  setTimeout(warmImages, 4000);
   setMood(sections[0].c.bg || sections[0].c.hero || null);
   moodObserver?.disconnect();
   if (sections.length > 1 && "IntersectionObserver" in window) {

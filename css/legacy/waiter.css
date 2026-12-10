@@ -2528,7 +2528,127 @@ body.lux {
   font-size: 13px;
   margin-top: 2px;
 }
-.tc-wb {
+.topbar {
+  background: rgba(13, 11, 10, .93);
+}
+.dish {
+  background: rgba(23, 20, 18, .86);
+}
+.cat {
+  background: rgba(23, 20, 18, .9);
+  transition:
+    background-color .2s,
+    color .2s,
+    border-color .2s;
+}
+.dish-pop {
+  background: rgba(10, 8, 7, .82);
+}
+.dm-img .icon-btn {
+  background: rgba(10, 8, 7, .78);
+}
+.tv-stats span {
+  background: rgba(23, 20, 18, .86);
+}
+.menu-back {
+  background: rgba(23, 20, 18, .97);
+}
+.menu-pane > .cats {
+  background: rgba(13, 11, 10, .96);
+}
+.topbar,
+.dish,
+.cat,
+.dish-pop,
+.dm-img .icon-btn,
+.tv-stats span,
+.menu-back,
+.menu-pane > .cats,
+.cart-pane {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.mood i {
+  filter: none;
+  transform: none;
+}
+.mood::after {
+  background:
+    radial-gradient(
+      120% 80% at 30% 0%,
+      transparent 0%,
+      rgba(13, 11, 10, .55) 60%,
+      rgba(13, 11, 10, .9) 100%),
+    linear-gradient(rgba(0, 0, 0, .45), rgba(0, 0, 0, .45));
+}
+.tv-bg.soft,
+.login.soft::before {
+  filter: none;
+  transform: none;
+}
+.tv-bg.soft {
+  background-image: var(--tv-soft);
+}
+.login.soft::before {
+  background-image: var(--login-soft);
+}
+.ready-pill.on,
+.st-ready,
+.call-item,
+.tc-call {
+  animation: none;
+}
+.ready-pill.on,
+.call-item {
+  position: relative;
+}
+.ready-pill.on::after,
+.st-ready::after,
+.call-item::after,
+.tc-call::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 4px var(--ring, rgba(220,38,38,.7));
+  opacity: 0;
+  animation: ringPulse 1.4s ease-out infinite;
+  will-change: transform, opacity;
+}
+.st-ready {
+  --ring: rgba(31,157,85,.6);
+}
+.call-item,
+.tc-call {
+  --ring: rgba(214,179,112,.55);
+}
+@keyframes ringPulse {
+  0% {
+    opacity: .9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+html.lite .st-ready::after,
+html.lite .call-item::after,
+html.lite .tc-call::after {
+  animation-duration: 2s;
+}
+.dish-img.img-wait {
+  background-image:
+    linear-gradient(
+      135deg,
+      #221d19,
+      #16120f) !important;
+}
+======= .tc-wb {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;

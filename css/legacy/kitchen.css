@@ -939,6 +939,11 @@ body.kds {
   color: #fff;
   border-color: var(--ok);
 }
+.kbar {
+  background: rgba(11, 9, 8, .95);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .kstart-hero {
   width: min(560px, 100%);
   margin-bottom: 14px;
