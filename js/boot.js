@@ -56,7 +56,10 @@
       '<button id="b-retry">Qayta urinish</button><button class="g" id="b-clean">Tozalab qayta ochish</button></div>';
     document.getElementById("b-retry").onclick = function () { location.reload(); };
     document.getElementById("b-clean").onclick = clean;
+    // Planshet o'zi tiklanadi: har daqiqada qayta urinadi (internet qaytsa yoki saytdagi xato tuzatilsa, odam tegmasdan ochiladi)
+    if (!old && !retryTimer) retryTimer = setTimeout(function () { if (navigator.onLine === false) { retryTimer = 0; fail(); return; } location.reload(); }, 60000);
   }
+  var retryTimer = 0;
 
   // Eski kesh (service worker) xalaqit bersa: keshni tozalab qayta yuklash. Restoran ma'lumotlari o'chmaydi.
   function clean() {
@@ -115,8 +118,8 @@
     if (rendered()) {
       done = true; clearInterval(timer);
       if (box.parentNode) box.parentNode.removeChild(box);
-      // Planshet ilovasida: yangi versiya chiqsa "Yangilash" oynasi (js/update.js)
-      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Updater) add("js/update.js", false);
+      // Avtomatik yangilanish: sayt yangilansa sahifa o'zi qayta yuklanadi, planshetda APK ham o'zi yangilanadi (js/update.js)
+      add("js/update.js", false);
       return;
     }
     if (!failed && Date.now() - started > 15000) fail("Ilova ochilmadi");

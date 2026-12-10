@@ -21,6 +21,8 @@ perms = [
     "android.permission.DISABLE_KEYGUARD",
     "android.permission.VIBRATE",
     "android.permission.REQUEST_INSTALL_PACKAGES",
+    "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",  # Android 12+: o'zini o'zi tugmasiz yangilash
+    "android.permission.SYSTEM_ALERT_WINDOW",  # yangilangandan keyin ilovani o'zi qayta ochish (bir marta ruxsat)
     "android.permission.CAMERA",  # "Qayta tashrif" kuponini old kamera bilan skanerlash
 ]
 add = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in s)
@@ -34,6 +36,14 @@ comp = '''
         </service>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+        <receiver android:name=".InstallReceiver" android:exported="false" />
+        <receiver android:name=".UpdatedReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
+        <receiver android:name=".AdminReceiver" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/sm_device_admin" />
+            <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
         </receiver>
     </application>'''
 assert "</application>" in s
@@ -68,4 +78,15 @@ if "<cache-path" not in x:
     x = x.replace("</paths>", '    <cache-path name="sm_cache" path="." />\n</paths>')
 os.makedirs(os.path.dirname(fp), exist_ok=True)
 open(fp, "w").write(x)
+# Device owner (ixtiyoriy) uchun bo'sh siyosat fayli
+open(os.path.join(root, "app/src/main/res/xml/sm_device_admin.xml"), "w").write(
+    '<?xml version="1.0" encoding="utf-8"?>\n<device-admin xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-policies />\n</device-admin>\n')
+
+# Native qism xeshi (tools/native-hash.sh): planshet APK'ni faqat shu o'zgarganda yangilaydi
+nh = os.environ.get("SM_NATIVE", "")
+vals = os.path.join(root, "app/src/main/res/values")
+os.makedirs(vals, exist_ok=True)
+open(os.path.join(vals, "sm_update.xml"), "w").write(
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="sm_native" translatable="false">%s</string>\n</resources>\n' % nh)
+
 print("oshxona xizmati va yangilanish qo'shildi")
