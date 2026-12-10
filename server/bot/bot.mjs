@@ -61,23 +61,36 @@ const TXT = {
     btn: "📱 Raqamni yuborish",
     thanks: "Rahmat! Raqamingiz saqlandi. Keyingi tashrifingiz uchun shaxsiy chegirma kuponi shu yerga keladi 🎁",
     own: "Iltimos, o'z raqamingizni pastdagi tugma orqali yuboring 👇",
-    again: "Raqamingiz saqlangan. Chegirma kuponi shu yerga keladi 🎁"
+    again: "Raqamingiz saqlangan. Chegirma kuponi shu yerga keladi 🎁",
+    my: "🎟 Mening kuponim",
+    none: "Hozircha amaldagi kuponingiz yo'q. U tashrifingizdan keyin shu yerga keladi 🎁",
+    old: (d) => `Oxirgi kuponingiz muddati ${d} da tugagan. Keyingi tashrifingizdan keyin yangisi keladi 🎁`
   },
   ru: {
     ask: (k) => `Добро пожаловать в ${k}! Чтобы получить персональную скидку на следующий визит, отправьте свой номер телефона 👇`,
     btn: "📱 Отправить номер",
     thanks: "Спасибо! Номер сохранён. Персональный купон на скидку придёт сюда 🎁",
     own: "Пожалуйста, отправьте свой номер кнопкой ниже 👇",
-    again: "Ваш номер сохранён. Купон на скидку придёт сюда 🎁"
+    again: "Ваш номер сохранён. Купон на скидку придёт сюда 🎁",
+    my: "🎟 Мой купон",
+    none: "Пока у вас нет действующего купона. Он придёт сюда после визита 🎁",
+    old: (d) => `Срок вашего последнего купона истёк ${d}. Новый придёт после следующего визита 🎁`
   },
   en: {
     ask: (k) => `Welcome to ${k}! Share your phone number to get a personal discount for your next visit 👇`,
     btn: "📱 Share my number",
     thanks: "Thank you! Your number is saved. Your personal discount coupon will arrive here 🎁",
     own: "Please share your own number with the button below 👇",
-    again: "Your number is saved. Your discount coupon will arrive here 🎁"
+    again: "Your number is saved. Your discount coupon will arrive here 🎁",
+    my: "🎟 My coupon",
+    none: "You have no active coupon yet. It will arrive here after your visit 🎁",
+    old: (d) => `Your last coupon expired on ${d}. A new one will arrive after your next visit 🎁`
   }
 };
+const fmtDay = (ts) => { const d = new Date(ts); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; };
+// Raqam berilgandan keyin pastda doim turadigan tugma: mijoz kuponini istalgan payt qayta ochadi
+const myKb = (lang) => ({ keyboard: [[{ text: TXT[lang].my }]], resize_keyboard: true, is_persistent: true });
+const isMy = (text) => /^\/(kupon|coupon|купон)\b/i.test(text) || Object.values(TXT).some((t) => t.my === text);
 const LANGS = [["uz", "🇺🇿 O'zbekcha"], ["ru", "🇷🇺 Русский"], ["en", "🇬🇧 English"]];
 
 // ---------- Telegram ----------
@@ -211,12 +224,13 @@ async function onUpdate(rid, b, u) {
     const rec = {
       chat, phone: c.phone, lang,
       name: [msg.contact.first_name || msg.from?.first_name, msg.contact.last_name || msg.from?.last_name].filter(Boolean).join(" ").slice(0, 60),
+      user: msg.from?.username || "",
       table: c.table || "", scanAt: c.scanAt || 0, at: Date.now()
     };
     const id = `${chat}-${Date.now().toString(36)}`;
     await pubSealed(rid, `${V2}/${rid}/wb/in/${id}`, rec);
     saveState();
-    return tg(b.token, "sendMessage", { chat_id: chat, text: TXT[lang].thanks, reply_markup: { remove_keyboard: true } });
+    return tg(b.token, "sendMessage", { chat_id: chat, text: TXT[lang].thanks, reply_markup: myKb(lang) });
   }
   const text = String(msg.text || "");
   if (text.startsWith("/start")) {
@@ -227,13 +241,21 @@ async function onUpdate(rid, b, u) {
     // Raqami bor mijoz yana stolni skanerladi: tashrifi shu stolga yoziladi
     if (c.phone && c.lang && tm) {
       const id = `${chat}-${Date.now().toString(36)}`;
-      await pubSealed(rid, `${V2}/${rid}/wb/in/${id}`, { chat, phone: c.phone, lang: c.lang, name: [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ").slice(0, 60), table: c.table, scanAt: c.scanAt, at: Date.now() });
-      return tg(b.token, "sendMessage", { chat_id: chat, text: TXT[c.lang].again });
+      await pubSealed(rid, `${V2}/${rid}/wb/in/${id}`, { chat, phone: c.phone, lang: c.lang, name: [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ").slice(0, 60), user: msg.from?.username || "", table: c.table, scanAt: c.scanAt, at: Date.now() });
+      return tg(b.token, "sendMessage", { chat_id: chat, text: TXT[c.lang].again, reply_markup: myKb(c.lang) });
     }
     return tg(b.token, "sendMessage", {
       chat_id: chat, text: "Tilni tanlang · Выберите язык · Choose language",
       reply_markup: { inline_keyboard: [LANGS.map(([l, t]) => ({ text: t, callback_data: `l:${l}` }))] }
     });
+  }
+  // "Mening kuponim": oxirgi yuborilgan kupon rasmini qayta ko'rsatamiz
+  if (c.phone && isMy(text)) {
+    const lang = langOf(c.lang);
+    const k = c.coupon;
+    if (!k) return tg(b.token, "sendMessage", { chat_id: chat, text: TXT[lang].none, reply_markup: myKb(lang) });
+    if ((k.until || 0) < Date.now()) return tg(b.token, "sendMessage", { chat_id: chat, text: TXT[lang].old(fmtDay(k.until)), reply_markup: myKb(lang) });
+    return tg(b.token, "sendPhoto", { chat_id: chat, photo: k.file, caption: String(k.text || "").slice(0, 1024), reply_markup: myKb(lang) });
   }
   if (!c.phone) return c.lang ? askPhone(b, chat, langOf(c.lang)) : tg(b.token, "sendMessage", {
     chat_id: chat, text: "Tilni tanlang · Выберите язык · Choose language",
@@ -252,12 +274,21 @@ async function onOut(rid, id, raw) {
   const done = (res) => Promise.all([pub(topic, ""), pubSealed(rid, `${V2}/${rid}/wb/done/${id}`, { ...res, code: m.code, at: Date.now() })]);
   if (s.sent[id]) return done({ ok: true, again: true });
   try {
-    const png = await QRCode.toBuffer(String(m.code), { width: 480, margin: 2, errorCorrectionLevel: "M" });
+    // Planshet chizgan kupon kartochkasi (restoran nomi, foiz, QR kod, muddat). Bo'lmasa oddiy QR kod.
+    const img = typeof m.img === "string" && m.img.length < 1500000 ? Buffer.from(m.img, "base64") : null;
+    const pic = img?.length ? img : await QRCode.toBuffer(String(m.code), { width: 480, margin: 2, errorCorrectionLevel: "M" });
+    const jpg = !!img?.length && pic[0] === 0xff;
     const form = new FormData();
     form.append("chat_id", String(m.chat));
     form.append("caption", String(m.text || "").slice(0, 1024));
-    form.append("photo", new Blob([png], { type: "image/png" }), `${m.code}.png`);
-    await tg(b.token, "sendPhoto", form);
+    form.append("photo", new Blob([pic], { type: jpg ? "image/jpeg" : "image/png" }), `${m.code}.${jpg ? "jpg" : "png"}`);
+    const lang = langOf(m.lang);
+    form.append("reply_markup", JSON.stringify(myKb(lang)));
+    const sentMsg = await tg(b.token, "sendPhoto", form);
+    // "Mening kuponim" tugmasi uchun eslab qolamiz (rasm Telegram'da saqlangan, qayta yuklanmaydi)
+    const file = (sentMsg?.photo || []).slice(-1)[0]?.file_id;
+    const ch = s.chats[m.chat] = s.chats[m.chat] || {};
+    if (file) ch.coupon = { code: m.code, file, text: String(m.text || ""), until: Number(m.until) || Date.now() + 15 * DAY };
     s.sent[id] = Date.now();
     // 120 kundan eskilarini unutamiz
     for (const [k, t] of Object.entries(s.sent)) if (Date.now() - t > 120 * DAY) delete s.sent[k];

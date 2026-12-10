@@ -10,7 +10,7 @@ import {
 import { itemTr, catTr } from "./i18n.js";
 import { fixUz, translate } from "./translate.js";
 import { has, currentPlan, planOf, needPlan, FEATURES } from "./plan.js";
-import { createWinback, WB_DEFAULTS, fmtDay } from "./winback.js";
+import { createWinback, WB_DEFAULTS, fmtDay, fmtPhone } from "./winback.js";
 
 const ACT = await activate();
 const rid = ACT.rid;
@@ -60,7 +60,7 @@ const TABS = [
   ["waiters", "🧑‍💼", "Ofitsiantlar"],
   ["tables", "🪑", "Stollar"],
   ["report", "📊", "Hisobot"],
-  ["winback", "🎁", "Qayta tashrif", "winback"],
+  ["winback", "🎁", "Qayta sotuv", "winback"],
   ["devices", "📱", "Qurilmalar"]
 ];
 
@@ -903,81 +903,195 @@ function lockedCard(f) {
 
 // ---------- Qayta tashrif (mijozni chegirma bilan qaytarish) ----------
 const LANG_FLAG = { uz: "🇺🇿", ru: "🇷🇺", en: "🇬🇧" };
-const WB_SECTIONS = [["waiting", "Kutilayotganlar"], ["returned", "Qaytib kelganlar"], ["expired", "Kuponi kuygan"]];
-ui.wbSec = ui.wbSec || "waiting";
+const WB_SECTIONS = [["base", "Mijozlar bazasi"], ["waiting", "Kutilayotganlar"], ["returned", "Qaytib kelganlar"], ["expired", "Kelmaganlar"], ["coupons", "QR kuponlar"]];
+ui.wbSec = ui.wbSec || "base";
+ui.wbQ = ui.wbQ || "";
 
 function botLine() {
-  if (!wb.ready) return `<p class="wb-bot off">🤖 Telegram bot hali ulanmagan. Smart Menyu egasi restoraningiz botini ulashi bilan mijozlar ro'yxatga tusha boshlaydi.</p>`;
+  if (wb.demo) return `<p class="wb-bot">🧪 Namoyish rejimi: Telegram bot o'rniga namuna. Mijozlar faqat shu qurilmada saqlanadi.</p>`;
+  if (!wb.ready) return `<p class="wb-bot off">🤖 Telegram bot hali ulanmagan. Smart Menyu egasi botni ulaguncha ofitsiantlar mijoz raqamini planshetda yozib qo'shadi, kupon chekda chiqadi.</p>`;
   if (!wb.info) return `<p class="wb-bot">🤖 Bot ulanmoqda...</p>`;
   if (!wb.info.ok) return `<p class="wb-bot off">🤖 Bot ishlamayapti: ${wb.info.err === "token" ? "token noto'g'ri. Smart Menyu egasiga murojaat qiling." : "serverga ulanib bo'lmadi, birozdan keyin o'zi qayta urinadi."}</p>`;
   return `<p class="wb-bot on">🤖 Bot: <a href="https://t.me/${esc(wb.info.user)}" target="_blank" rel="noopener"><b>@${esc(wb.info.user)}</b></a> ishlayapti ✓</p>`;
 }
 
-function couponState(c) {
+function couponState(c, g = null) {
+  if (c.used) return `<span class="wb-st ok">Qaytdi ✓</span>`;
+  if (c.until <= Date.now()) return `<span class="wb-st bad">Kuydi</span>`;
+  if (c.hold && Date.now() - c.hold.at < 6 * 3600000) return `<span class="wb-st ok">Hozir stolda</span>`;
   if (c.err === "blocked") return `<span class="wb-st bad">Mijoz botni o'chirgan</span>`;
   if (c.err) return `<span class="wb-st bad">Yetkazilmadi</span>`;
   if (c.delivered) return `<span class="wb-st ok">Yuborildi ${fmtDay(c.delivered)}${c.auto ? " · avto" : ""}</span>`;
   if (c.sentAt) return `<span class="wb-st">Yuborilmoqda...</span>`;
-  return `<span class="wb-st new">Yuborilmagan</span>`;
+  return g?.chat ? `<span class="wb-st new">Telegram'ga yuborilmagan</span>` : `<span class="wb-st new">Chekda berilgan</span>`;
 }
-
+const srcIcon = (g) => (g.chat ? `<span class="wb-src" title="Telegram orqali">✈️</span>` : `<span class="wb-src" title="Ofitsiant yozgan">📞</span>`);
 function guestHead(g) {
-  return `<b>${esc(g.phone)}</b> ${LANG_FLAG[g.lang] || ""}${g.name ? ` <small>${esc(g.name)}</small>` : ""}`;
+  return `${srcIcon(g)} <b>${esc(g.name || fmtPhone(g.phone))}</b> ${LANG_FLAG[g.lang] || ""}${g.name ? ` <small class="wb-inl">${esc(fmtPhone(g.phone))}</small>` : ""}${g.user ? ` <small class="wb-inl">@${esc(g.user)}</small>` : ""}`;
 }
+const visitsOf = (g) => Object.values(g.visits || {}).sort((a, b) => b.at - a.at);
+const dayWord = (d) => (d === 0 ? "o'sha kuni" : `${d} kunda`);
 
 function tabWinback(c) {
-  const head = `<div class="page-head"><h1>Qayta tashrif</h1><p>Mijoz stoldagi QR kod orqali Telegram botga raqamini qoldiradi. Stol yopilganda unga shaxsiy chegirma kuponi tayyorlanadi, siz xabarni yuborasiz va mijoz qaytib keladi.</p></div>`;
+  const head = `<div class="page-head"><h1>Qayta sotuv</h1><p>Mehmon stolga o'tirganda bazaga qo'shiladi (stol QR kodi orqali Telegram'dan yoki ofitsiant raqamini yozadi). Stol yopilganda unga shaxsiy QR kupon beriladi. Mehmon qaytib kelib QR kodni ko'rsatadi, ofitsiant skanerlaydi va chegirma hisobda chiqadi. Bu yerda kim, necha kunda qaytgani ko'rinadi.</p></div>`;
   if (!can("winback")) { c.innerHTML = head + lockedCard("winback"); return; }
   const st = { ...WB_DEFAULTS, ...(cfg().winback || {}) };
   const auto = can("winbackAuto");
-  if (!wb.ready || !S.guestsLoaded) {
-    c.innerHTML = head + `<div class="card">${botLine()}${wb.ready ? `<p class="muted">Mijozlar ro'yxati yuklanmoqda...</p>` : ""}</div>` + wbSettingsCard(st, auto);
+  if (!S.guestsLoaded || !wb.lists) {
+    c.innerHTML = head + `<div class="card">${botLine()}<p class="muted">Mijozlar ro'yxati yuklanmoqda...</p></div>` + wbSettingsCard(st, auto);
     bindWbSettings(c, st);
     return;
   }
   const L = wb.lists();
   const stt = wb.stats();
   const toSend = wb.toSend();
-  const list = L[ui.wbSec];
+  const guests = Object.values(S.guests);
+  const counts = { base: guests.length, waiting: L.waiting.length, returned: L.returned.length, expired: L.expired.length, coupons: stt.issued };
+  const maxB = Math.max(1, ...stt.buckets.map((b) => b.n));
+  const waiters = wb.byWaiter();
   c.innerHTML = head + `
   <div class="card">${botLine()}
     <div class="row-between wb-actions">
-      <button class="btn btn-ghost" id="wbQr">🔳 Stollar uchun QR kodlar</button>
-      ${st.paused ? `<span class="wb-st bad">⏸ Pauzada: yangi kupon va xabar yo'q</span>` : ""}
+      <div class="wb-actions">
+        <button class="btn btn-ghost" id="wbQr">🔳 Stol QR kartochkalari</button>
+        <button class="btn btn-ghost" id="wbSamples">🧾 Kupon namunalari</button>
+        ${wb.demo ? (guests.length ? `<button class="btn btn-ghost" id="wbDemoClear">🧹 Namunani tozalash</button>` : `<button class="btn btn-primary" id="wbDemo">🧪 Namuna ma'lumot bilan to'ldirish</button>`) : ""}
+      </div>
+      ${st.paused ? `<span class="wb-st bad">⏸ Pauzada: yangi kupon va xabar yo'q</span>` : `<span class="wb-st ok">Kupon: ${st.pct}% · ${st.days} kun</span>`}
     </div>
+  </div>
+  <div class="wb-funnel">
+    <div class="wb-step"><small>1. Mijozlar bazasi</small><b>${stt.guests}</b><span>✈️ Telegram ${stt.tg} · 📞 raqam ${stt.manual}${stt.newWeek ? ` · bu hafta +${stt.newWeek}` : ""}</span></div>
+    <div class="wb-step"><small>2. QR kupon berildi</small><b>${stt.issued}</b><span>amalda ${stt.active} · Telegram'ga yuborildi ${stt.sent}</span></div>
+    <div class="wb-step ok"><small>3. Qaytib keldi</small><b>${stt.returned}</b><span>${stt.rate}% (muddati tugagan kuponlardan) · hamroh ${stt.companions} kishi</span></div>
+    <div class="wb-step bad"><small>4. Kelmadi</small><b>${stt.expired}</b><span>kupon kuydi</span></div>
   </div>
   <div class="kpis">
-    <div class="kpi"><small>Yuborilgan xabar</small><b>${stt.sent}</b><span class="kpi-sub">mijozlar: ${stt.guests}</span></div>
-    <div class="kpi"><small>Qaytib kelgan</small><b>${stt.returned}</b><span class="kpi-sub">${stt.rate}% · hamrohlar: ${stt.companions}</span></div>
-    <div class="kpi"><small>Ular olib kelgan tushum</small><b>${money(stt.net, cur())}</b><span class="kpi-sub">hisob ${money(stt.sum, cur())} · chegirma ${money(stt.disc, cur())}</span></div>
+    <div class="kpi"><small>O'rtacha qaytish</small><b>${stt.avgDays ? `${String(stt.avgDays).replace(".", ",")} kun` : "—"}</b><span class="kpi-sub">kupon olgandan keyin</span></div>
+    <div class="kpi"><small>Qaytganlar olib kelgan tushum</small><b>${money(stt.net, cur())}</b><span class="kpi-sub">hisob ${money(stt.sum, cur())} · chegirma ${money(stt.disc, cur())}</span></div>
     <div class="kpi"><small>1 so'm chegirmaga</small><b>${stt.perSom ? `${String(stt.perSom).replace(".", ",")} so'm` : "—"}</b><span class="kpi-sub">sof tushum</span></div>
+    <div class="kpi"><small>Doimiy mijozlar</small><b>${stt.repeat}</b><span class="kpi-sub">2 va undan ko'p marta kelgan</span></div>
+  </div>
+  <div class="wb-two">
+    <div class="card">
+      <h3>Necha kunda qaytdi</h3>
+      <p class="muted small">Kupon olgan kunidan kupon bilan qaytgan kunigacha.</p>
+      <div class="wb-bars">${stt.buckets.map((b) => `<div class="wb-bar"><span>${b.name}</span><div><i style="width:${Math.round(b.n / maxB * 100)}%"></i></div><b>${b.n}</b><small>${stt.returned ? Math.round(b.n / stt.returned * 100) : 0}%</small></div>`).join("")}</div>
+      ${stt.repeats > stt.returned ? `<p class="hint">Kuponsiz ham qaytganlar bilan jami takroriy tashriflar: ${stt.repeats}.</p>` : ""}
+    </div>
+    <div class="card">
+      <h3>Ofitsiantlar: mijoz bazasi</h3>
+      <p class="muted small">Kim nechta mehmonni bazaga qo'shdi va ulardan nechtasi qaytdi.</p>
+      ${waiters.length ? `<table class="wb-tbl"><tr><th>Ofitsiant</th><th>Bazaga</th><th>Qaytdi</th></tr>${waiters.map((w) => `<tr><td>${esc(w.name)}</td><td>${w.guests}</td><td>${w.back}</td></tr>`).join("")}</table>` : `<p class="muted">Hali ma'lumot yo'q.</p>`}
+    </div>
   </div>
   <div class="chips-row">
-    ${WB_SECTIONS.map(([id, name]) => `<button class="chip ${ui.wbSec === id ? "on" : ""}" data-wbsec="${id}">${name} <b>${L[id].length}</b></button>`).join("")}
+    ${WB_SECTIONS.map(([id, name]) => `<button class="chip ${ui.wbSec === id ? "on" : ""}" data-wbsec="${id}">${name} <b>${counts[id]}</b></button>`).join("")}
   </div>
-  <div class="card">
-    ${ui.wbSec === "waiting" ? `<div class="row-between wb-send-row">
-      <p class="muted">Kuponi bor, hali qaytmagan mijozlar. Kupon muddati tugashiga qarab tartiblangan.${auto ? (st.auto !== false ? " Yuborishni unutsangiz, kupon tugashidan 3 kun oldin o'zi yuboriladi." : "") : ""}</p>
-      <button class="btn btn-primary" id="wbSend" ${toSend.length && !st.paused ? "" : "disabled"}>📨 Yuborish (${toSend.length})</button>
-    </div>` : ""}
-    <div class="list">
-      ${list.map(({ g, c: k }) => {
-        const v = Object.values(g.visits || {}).sort((a, b) => b.at - a.at)[0];
-        if (ui.wbSec === "waiting") return `<div class="li wb-li"><div class="li-main">${guestHead(g)}
-          <small>${v ? `Tashrif ${fmtDay(v.at)} · Stol ${esc(v.table)} · ${esc((v.items || []).join(", "))}` : ""}</small>
-          <small>Kupon <b class="wb-code">${esc(k.code)}</b> · ${k.pct}% · ${fmtDay(k.until)} gacha</small></div>${couponState(k)}</div>`;
-        if (ui.wbSec === "returned") return `<div class="li wb-li"><div class="li-main">${guestHead(g)}
-          <small>Qaytdi ${fmtDay(k.used.at)} · Stol ${esc(k.used.table || "")} · ${k.used.guests || 1} kishi</small>
-          <small>Hisob ${money(k.used.sum, cur())} · chegirma ${money(k.used.disc, cur())} (${k.pct}%) · kupon ${esc(k.code)}</small></div><span class="wb-st ok">Qaytdi ✓</span></div>`;
-        return `<div class="li wb-li"><div class="li-main">${guestHead(g)}
-          <small>Kupon ${esc(k.code)} · ${k.pct}% · ${fmtDay(k.until)} da kuydi${k.sentAt ? " · xabar yuborilgan" : " · xabar yuborilmagan"}</small></div><span class="wb-st bad">Kuydi</span></div>`;
-      }).join("") || `<div class="empty">${{ waiting: "Hozircha kuponi bor mijoz yo'q. Stollarga QR kodlarni qo'ying: mijozlar shu yerda paydo bo'ladi.", returned: "Hali kupon bilan qaytgan mijoz yo'q.", expired: "Kuponi kuygan mijoz yo'q." }[ui.wbSec]}</div>`}
-    </div>
-  </div>` + wbSettingsCard(st, auto);
+  <div class="card" id="wbBody">${wbSection(L, st, auto, toSend)}</div>` + wbSettingsCard(st, auto);
   c.querySelectorAll("[data-wbsec]").forEach((b) => b.addEventListener("click", () => { ui.wbSec = b.dataset.wbsec; render(); }));
-  c.querySelector("#wbSend")?.addEventListener("click", () => wbSendModal(toSend));
+  bindWbSection(c, toSend, L, st, auto);
   c.querySelector("#wbQr").addEventListener("click", wbQrModal);
+  c.querySelector("#wbSamples").addEventListener("click", () => wbSamplesModal());
+  c.querySelector("#wbDemo")?.addEventListener("click", async () => { await wb.seedDemo(); render(); });
+  c.querySelector("#wbDemoClear")?.addEventListener("click", () => { wb.clearDemo(); render(); });
   bindWbSettings(c, st);
+}
+
+function wbSection(L, st, auto, toSend) {
+  const sec = ui.wbSec;
+  if (sec === "base") {
+    const q = ui.wbQ.trim().toLowerCase();
+    const list = Object.values(S.guests)
+      .filter((g) => !q || [g.name, g.user, g.phone, fmtPhone(g.phone)].some((x) => String(x || "").toLowerCase().replace(/\s/g, "").includes(q.replace(/\s/g, ""))))
+      .sort((a, b) => (visitsOf(b)[0]?.at || b.createdAt || 0) - (visitsOf(a)[0]?.at || a.createdAt || 0));
+    return `<div class="row-between wb-send-row"><p class="muted">Hamma mehmonlar: oxirgi kelgani tepada. Bosing: tashriflari va kuponlari.</p>
+      <input type="search" id="wbQ" class="wb-search" placeholder="Ism, raqam yoki @nik" value="${esc(ui.wbQ)}"></div>
+      <div class="list">${list.slice(0, 300).map((g) => {
+        const v = visitsOf(g);
+        return `<button class="li wb-li" data-g="${esc(g.id)}"><div class="li-main">${guestHead(g)}
+          <small>${v.length} marta kelgan${v[0] ? ` · oxirgi ${fmtDay(v[0].at)} · Stol ${esc(v[0].table)}` : " · hali yopilgan tashrifi yo'q"}${g.by ? ` · qo'shgan: ${esc(g.by)}` : ""}</small></div>${g.coupon ? couponState(g.coupon, g) : `<span class="wb-st">Kupon yo'q</span>`}</button>`;
+      }).join("") || `<div class="empty">${q ? "Hech kim topilmadi." : "Baza hali bo'sh. Ofitsiantlar stolni bosib \"👤 Mijozni bazaga\" tugmasi bilan qo'shadi yoki mehmon stoldagi QR kodni skanerlaydi."}</div>`}</div>`;
+  }
+  if (sec === "coupons") {
+    const all = wb.coupons().sort((a, b) => (b.c.issuedAt || 0) - (a.c.issuedAt || 0)).slice(0, 120);
+    return `<p class="muted">Har bir mehmonga berilgan shaxsiy QR kod. Kod: 1 harf + 5 raqam, bir marta ishlaydi.</p>
+      <div class="wb-cps">${all.map(({ g, c: k }) => `<button class="wb-cp ${wb.couponStatus(k)}" data-g="${esc(g.id)}">
+        <img src="${qrSrc(k.code)}" alt=""><b class="wb-code">${esc(k.code)}</b><small>${esc(g.name || fmtPhone(g.phone))}</small>
+        <small>${k.pct}% · ${fmtDay(k.issuedAt)} → ${k.used ? `qaytdi ${fmtDay(k.used.at)}` : fmtDay(k.until)}</small>${couponState(k, g)}</button>`).join("") || `<div class="empty">Hali kupon berilmagan. Bazadagi mehmonning stoli yopilganda kupon o'zi yaratiladi.</div>`}</div>`;
+  }
+  const list = L[sec];
+  const top = sec === "waiting" ? `<div class="row-between wb-send-row">
+      <p class="muted">Kuponi bor, hali qaytmagan mehmonlar. Muddati tugashiga qarab tartiblangan.${auto && st.auto !== false ? " Yuborishni unutsangiz, Telegram'dagilarga kupon tugashidan 3 kun oldin o'zi yuboriladi." : ""}</p>
+      ${wb.demo ? "" : `<button class="btn btn-primary" id="wbSend" ${toSend.length && !st.paused && wb.ready ? "" : "disabled"}>📨 Telegram'ga yuborish (${toSend.length})</button>`}
+    </div>` : sec === "returned" ? `<p class="muted">Kupon bilan qaytgan mehmonlar: qachon, necha kunda, nechta kishi bilan va qancha savdo qilgani.</p>`
+    : `<p class="muted">Kupon olgan, lekin muddati ichida kelmagan mehmonlar. Ularni keyingi tashrifda yana bazaga qo'shsangiz, yangi kupon oladi.</p>`;
+  return top + `<div class="list">${list.map(({ g, c: k, days }) => {
+    const v = visitsOf(g).find((x) => x.at <= k.issuedAt) || visitsOf(g)[0];
+    if (sec === "waiting") return `<button class="li wb-li" data-g="${esc(g.id)}"><div class="li-main">${guestHead(g)}
+      <small>${v ? `Tashrif ${fmtDay(v.at)} · Stol ${esc(v.table)} · ${esc((v.items || []).join(", "))}` : ""}</small>
+      <small>Kupon <b class="wb-code">${esc(k.code)}</b> · ${k.pct}% · ${fmtDay(k.until)} gacha (${Math.max(0, Math.ceil((k.until - Date.now()) / 86400000))} kun qoldi)</small></div>${couponState(k, g)}</button>`;
+    if (sec === "returned") return `<button class="li wb-li" data-g="${esc(g.id)}"><div class="li-main">${guestHead(g)}
+      <small>Kupon ${fmtDay(k.issuedAt)} da berildi → <b>${dayWord(days)} qaytdi</b> (${fmtDay(k.used.at)}) · Stol ${esc(k.used.table || "")} · ${k.used.guests || 1} kishi</small>
+      <small>Hisob ${money(k.used.sum, cur())} · chegirma ${money(k.used.disc, cur())} (${k.pct}%) · kupon ${esc(k.code)}${k.used.waiter ? ` · ${esc(k.used.waiter)}` : ""}</small></div><span class="wb-days">${days}<small>kun</small></span></button>`;
+    return `<button class="li wb-li" data-g="${esc(g.id)}"><div class="li-main">${guestHead(g)}
+      <small>Kupon ${esc(k.code)} · ${k.pct}% · ${fmtDay(k.issuedAt)} da berildi, ${fmtDay(k.until)} da kuydi · ${k.sentAt ? "Telegram'ga yuborilgan" : g.chat ? "xabar yuborilmagan" : "chekda berilgan"}</small></div><span class="wb-st bad">Kelmadi</span></button>`;
+  }).join("") || `<div class="empty">${{ waiting: "Hozircha kuponi bor mehmon yo'q.", returned: "Hali kupon bilan qaytgan mehmon yo'q.", expired: "Kuponi kuygan mehmon yo'q." }[sec]}</div>`}</div>`;
+}
+
+function bindWbSection(c, toSend, L, st, auto) {
+  const body = c.querySelector("#wbBody");
+  const bind = () => {
+    body.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => wbGuestModal(b.dataset.g)));
+    body.querySelector("#wbSend")?.addEventListener("click", () => wbSendModal(toSend));
+    const q = body.querySelector("#wbQ");
+    q?.addEventListener("input", () => {
+      ui.wbQ = q.value;
+      const pos = q.selectionStart;
+      body.innerHTML = wbSection(L, st, auto, toSend);
+      bind();
+      const n = body.querySelector("#wbQ"); n.focus(); try { n.setSelectionRange(pos, pos); } catch {}
+    });
+  };
+  bind();
+}
+
+// Bitta mehmon: tashriflari va kuponlari (QR kod rasmi bilan)
+function wbGuestModal(id) {
+  const g = S.guests[id];
+  if (!g) return;
+  const v = visitsOf(g);
+  const cps = [g.coupon, ...(g.past || [])].filter(Boolean);
+  modal(`
+    <div class="modal-head"><h3>${esc(g.name || fmtPhone(g.phone))}</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body">
+      <p>${srcIcon(g)} <b>${esc(fmtPhone(g.phone))}</b>${g.user ? ` · <a href="https://t.me/${esc(g.user)}" target="_blank" rel="noopener">@${esc(g.user)}</a>` : ""} ${LANG_FLAG[g.lang] || ""}</p>
+      <p class="muted small">${g.chat ? "Telegram orqali o'zi qo'shilgan" : `Ofitsiant yozgan${g.by ? `: ${esc(g.by)}` : ""} (mijoz roziligi bilan)`} · bazada ${fmtDay(g.createdAt || Date.now())} dan</p>
+      <h4>Tashriflar (${v.length})</h4>
+      <div class="list">${v.map((x, i) => {
+        const gap = v[i + 1] ? Math.max(0, Math.round((x.at - v[i + 1].at) / 86400000)) : null;
+        return `<div class="li"><div class="li-main"><b>${fmtDay(x.at)}</b> · Stol ${esc(x.table)} · ${x.guests || 1} kishi${x.coupon ? ` · 🎟 ${esc(x.coupon)}` : ""}
+          <small>${money(x.sum || 0, cur())}${x.items?.length ? ` · ${esc(x.items.join(", "))}` : ""}${x.waiter ? ` · ${esc(x.waiter)}` : ""}</small></div>${gap !== null ? `<span class="wb-st">${dayWord(gap)} qaytdi</span>` : `<span class="wb-st">birinchi</span>`}</div>`;
+      }).join("") || `<p class="muted">Hali yopilgan tashrif yo'q.</p>`}</div>
+      <h4>Kuponlar (${cps.length})</h4>
+      <div class="wb-cps">${cps.map((k) => `<div class="wb-cp ${wb.couponStatus(k)}"><img src="${qrSrc(k.code)}" alt=""><b class="wb-code">${esc(k.code)}</b><small>${k.pct}% · ${fmtDay(k.issuedAt)} → ${fmtDay(k.until)}</small>${couponState(k, g)}<button class="btn btn-ghost" data-img="${esc(k.code)}">🖼 Rasm</button></div>`).join("") || `<p class="muted">Kupon yo'q.</p>`}</div>
+    </div>`, {
+    wide: true,
+    onMount(m) {
+      m.querySelectorAll("[data-img]").forEach((b) => b.addEventListener("click", async () => {
+        const k = cps.find((x) => x.code === b.dataset.img);
+        const src = await wb.image(g, k);
+        if (src) imageModal(src, `kupon-${k.code}.jpg`, wb.message(g, g.lang, k));
+      }));
+    }
+  });
+}
+
+function imageModal(src, name, caption = "") {
+  modal(`
+    <div class="modal-head"><h3>Kupon rasmi</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body wb-imgbox"><img src="${src}" alt="">${caption ? `<pre class="wb-preview">${esc(caption)}</pre>` : ""}</div>
+    <div class="modal-actions"><a class="btn btn-primary" href="${src}" download="${esc(name)}">⬇ Yuklab olish</a></div>`);
 }
 
 function wbSettingsCard(st, auto) {
@@ -1049,28 +1163,94 @@ function wbSendModal(list) {
   });
 }
 
+// Stol QR kartochkasi (chop etish uchun, A6: 4 tasi bitta A4 varaqqa). Ko'rinish namunasi ham shu.
+const TENT_CSS = `
+  .tent{width:105mm;height:148mm;box-sizing:border-box;padding:9mm 8mm;border:1px dashed #bbb;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:Inter,system-ui,Arial,sans-serif;color:#1b1714;background:#fff;page-break-inside:avoid;position:relative}
+  .tent:before{content:"";position:absolute;inset:4mm;border:1.2mm solid #c9a45c;border-radius:5mm;pointer-events:none}
+  .tent .tl{max-height:14mm;max-width:40mm;margin-bottom:2mm}
+  .tent h2{font-family:"Playfair Display",Georgia,serif;font-size:7mm;margin:0 0 1.5mm;line-height:1.1}
+  .tent .gift{font-weight:800;font-size:5.2mm;color:#9a7330;margin:1mm 0 .5mm}
+  .tent .gift2{font-size:3.3mm;color:#6b6258;margin:0 0 2.5mm}
+  .tent img.q{width:46mm;height:46mm;image-rendering:pixelated;border:1.5mm solid #fff;outline:.4mm solid #ddd;border-radius:2mm}
+  .tent ol{margin:3mm 0 0;padding:0 0 0 5mm;text-align:left;font-size:3.1mm;line-height:1.35}
+  .tent .ru{color:#6b6258;font-size:2.8mm;display:block}
+  .tent .tno{margin-top:auto;font-weight:800;font-size:5mm;letter-spacing:.06em}
+  .tent .tg{font-size:2.6mm;color:#8a8178}`;
+function tentHtml(t, url, r, pct) {
+  return `<div class="tent">${r.logo ? `<img class="tl" src="${esc(r.logo)}" alt="">` : ""}<h2>${esc(r.name)}</h2>
+    <div class="gift">🎁 Keyingi tashrifga ${pct}% chegirma</div><div class="gift2">Скидка ${pct}% на следующий визит</div>
+    <img class="q" src="${qrSrc(url)}" alt="">
+    <ol><li>Telefon kamerasini QR kodga qarating<span class="ru">Наведите камеру телефона на QR-код</span></li>
+      <li>Telegram'da tilni tanlang<span class="ru">Выберите язык в Telegram</span></li>
+      <li>«📱 Raqamni yuborish» ni bosing<span class="ru">Нажмите «📱 Отправить номер»</span></li></ol>
+    <div class="tno">STOL ${esc(t.no)}</div><div class="tg">Kupon shu Telegram botga keladi · Купон придёт в этот бот</div></div>`;
+}
+
 function wbQrModal() {
   const tables = cfg().tables;
-  if (!wb.botLink("x")) return toast("Bot hali ishlamayapti: QR kod uchun bot kerak", { kind: "error" });
+  if (!wb.botLink("x")) return toast("Telegram bot hali ulanmagan: stol QR kodi bot orqali ishlaydi. Hozircha ofitsiantlar raqamni planshetda yozib qo'shadi.", { kind: "error", timeout: 7000 });
+  const r = cfg().restaurant, pct = wb.settings().pct;
   const cards = tables.map((t) => ({ t, url: wb.botLink(t.id) }));
-  const name = cfg().restaurant.name;
   modal(`
-    <div class="modal-head"><h3>Stollar uchun QR kodlar</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-head"><h3>Stol QR kartochkalari</h3><button class="icon-btn" data-close>✕</button></div>
     <div class="modal-body">
-      <p class="muted">Har stolga o'z QR kodini qo'ying. Mijoz skanerlasa, bot qaysi stoldan kelganini biladi.</p>
-      <div class="wb-qrs">${cards.map(({ t, url }) => `<figure><img src="${qrSrc(url)}" alt=""><figcaption>Stol ${esc(t.no)}</figcaption></figure>`).join("")}</div>
+      <p class="muted">Har stolga o'z kartochkasini qo'ying (stol tablichkasi yoki menyu ichiga). Mehmon skanerlasa, bot qaysi stoldan kelganini biladi va mehmon shu stolning chekiga yoziladi.${wb.demo ? " <b>Namoyishda QR namuna (haqiqiy bot emas).</b>" : ""}</p>
+      <style>${TENT_CSS}.wb-tents{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.wb-tents .tent{transform:scale(.62);transform-origin:top left;margin:0 -40mm -56mm 0}</style>
+      <div class="wb-tents">${cards.map(({ t, url }) => tentHtml(t, url, r, pct)).join("")}</div>
     </div>
     <div class="modal-actions"><button class="btn btn-primary" id="save">⬇ Chop etish uchun faylga saqlash</button></div>`, {
     wide: true,
     onMount(m) {
       m.querySelector("#save").addEventListener("click", () => {
-        const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)}: stol QR kodlari</title><style>
-          body{font-family:system-ui,sans-serif;margin:0;padding:10mm;display:grid;grid-template-columns:repeat(2,1fr);gap:10mm}
-          .q{border:1px dashed #999;border-radius:6mm;padding:8mm;text-align:center;page-break-inside:avoid}
-          .q img{width:60mm;height:60mm;image-rendering:pixelated}.q h2{margin:0 0 3mm}.q p{margin:3mm 0 0;font-size:13px}
-        </style></head><body>${cards.map(({ t, url }) => `<div class="q"><h2>${esc(name)}</h2><img src="${qrSrc(url)}"><p><b>Stol ${esc(t.no)}</b><br>Skanerlang va keyingi tashrifga chegirma oling 🎁<br>Отсканируйте и получите скидку 🎁</p></div>`).join("")}</body></html>`;
+        const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.name)}: stol QR kartochkalari</title>
+          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+          <style>@page{size:A4;margin:0}body{margin:0;display:grid;grid-template-columns:105mm 105mm;justify-content:center}${TENT_CSS}</style></head>
+          <body>${cards.map(({ t, url }) => tentHtml(t, url, r, pct)).join("")}</body></html>`;
         saveFile(`stol-qr-${rid}.html`, html, "text/html");
       });
+    }
+  });
+}
+
+// Namunalar: mehmon qo'liga nima borishini ko'rsatish (Telegram'dagi kupon, chekdagi kupon, stol kartochkasi)
+function wbSamplesModal() {
+  const r = cfg().restaurant, st = wb.settings();
+  const real = Object.values(S.guests).find((g) => g.coupon && !g.coupon.used);
+  const sample = real ? { ...real } : { name: "Aziz", phone: "998901234567", lang: "uz", coupon: { code: "K73049", pct: st.pct, until: Date.now() + st.days * 86400000 } };
+  let lang = sample.lang || "uz";
+  const link = wb.botLink(cfg().tables[0]?.id || "1") || "https://t.me/restoran_bot?start=t_1";
+  const k = sample.coupon;
+  modal(`
+    <div class="modal-head"><h3>Kupon namunalari</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body">
+      <p class="muted">Mehmon qo'liga shular boradi. ${real ? "Bazangizdagi haqiqiy kupon asosida." : "Namuna kod bilan."}</p>
+      <style>${TENT_CSS}.wb-smp .tent{transform:scale(.7);transform-origin:top left;margin:0 -31.5mm -44mm 0}</style>
+      <div class="wb-smp">
+        <section><h4>1. Telegram'dagi kupon</h4>
+          <div class="chips-row">${[["uz", "UZ"], ["ru", "RU"], ["en", "EN"]].map(([l, n]) => `<button class="chip ${l === lang ? "on" : ""}" data-l="${l}">${n}</button>`).join("")}</div>
+          <div class="wb-phone"><div class="wb-msg"><img id="smpImg" alt=""><pre id="smpTxt"></pre></div><div class="wb-kb">🎟 ${lang === "ru" ? "Мой купон" : lang === "en" ? "My coupon" : "Mening kuponim"}</div></div>
+          <a class="btn btn-ghost" id="smpDl" download="kupon-namuna.jpg">⬇ Rasmni yuklab olish</a>
+          <p class="hint">Mehmon "🎟 Mening kuponim" tugmasini bosib kuponini istalgan payt qayta ochadi.</p></section>
+        <section><h4>2. Chekdagi kupon</h4>
+          <div class="wb-rc"><div>${esc(r.name)}</div><div>- - - - - - - - - - - - -</div><div>TO'LOV ........ 245 000</div><div>- - - - - - - - - - - - -</div>
+            <div class="wb-rc-cp"><b>🎁 KEYINGI TASHRIFGA ${k.pct}% CHEGIRMA</b><small>Скидка ${k.pct}% на следующий визит</small><img src="${qrSrc(k.code)}" alt=""><b class="wb-rc-code">${esc(k.code)}</b><small>${fmtDay(k.until)} gacha</small><small>Buyurtmadan oldin ofitsiantga ko'rsating</small></div></div>
+          <p class="hint">Telegram'i yo'q mehmon (raqamini ofitsiant yozgan) kuponni chekda oladi. Telegram'dagilarning chekida ham chiqadi.</p></section>
+        <section><h4>3. Stol kartochkasi</h4>${tentHtml(cfg().tables[0] || { no: "1" }, link, r, st.pct)}
+          <p class="hint">"Stol QR kartochkalari" tugmasidan hamma stollar uchun chop eting.</p></section>
+      </div>
+    </div>`, {
+    wide: true,
+    onMount(m) {
+      const draw = async () => {
+        m.querySelectorAll("[data-l]").forEach((b) => b.classList.toggle("on", b.dataset.l === lang));
+        m.querySelector(".wb-kb").textContent = `🎟 ${lang === "ru" ? "Мой купон" : lang === "en" ? "My coupon" : "Mening kuponim"}`;
+        m.querySelector("#smpTxt").textContent = wb.message(sample, lang, k);
+        const src = await wb.image(sample, k, lang);
+        m.querySelector("#smpImg").src = src;
+        m.querySelector("#smpDl").href = src;
+      };
+      m.querySelectorAll("[data-l]").forEach((b) => b.addEventListener("click", () => { lang = b.dataset.l; draw(); }));
+      draw();
     }
   });
 }

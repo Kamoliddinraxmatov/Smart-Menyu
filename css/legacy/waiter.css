@@ -2528,6 +2528,151 @@ body.lux {
   font-size: 13px;
   margin-top: 2px;
 }
+.tc-wb {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.tc-base,
+.tc-cp {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(46, 160, 67, .16);
+  color: #2ea043;
+}
+.tc-cp {
+  background: rgba(212, 160, 23, .2);
+  color: #c9961a;
+}
+.tap-wb {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+.tap-wb .btn {
+  width: 100%;
+}
+.bill-base {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(212, 160, 23, .14);
+  font-size: 14px;
+}
+.bill-base.ok {
+  background: rgba(46, 160, 67, .14);
+}
+.bill-base .btn {
+  flex: none;
+}
+.gb-qr {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+}
+.gb-qrimg {
+  flex: none;
+  width: 210px;
+  height: 210px;
+  background: #fff;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.gb-qrimg img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.gb-steps ol {
+  margin: 6px 0 8px;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+.gb-gift {
+  font-size: 20px;
+  font-weight: 800;
+  margin: 0;
+  color: var(--gold, #c9961a);
+}
+.gb-h {
+  margin: 16px 0 8px;
+}
+.gb-list {
+  display: grid;
+  gap: 8px;
+}
+.gb-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.gb-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.gb-item small {
+  display: block;
+  color: var(--muted);
+}
+.gb-src {
+  font-size: 20px;
+}
+.gb-empty {
+  margin: 0;
+}
+.gb-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr auto;
+  gap: 8px;
+}
+.gb-row input {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.cp-res small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .gb-qr {
+    flex-direction: column;
+  }
+  .gb-row {
+    grid-template-columns: 1fr;
+  }
+}
+.gb-manual .hint {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
 .login-hero {
   margin: -14px -12px 26px;
 }
