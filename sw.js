@@ -1,5 +1,5 @@
 // Oddiy offline kesh: ilova fayllari internet sekin bo'lsa ham tez ochiladi
-const CACHE = "menyu-v86";
+const CACHE = "menyu-v87";
 // Rasmlar alohida keshda: ilova yangilanganda o'chmaydi, planshet ularni qayta yuklamaydi
 const IMG = "menyu-img-v1";
 const FILES = ["./", "index.html", "waiter.html", "kitchen.html", "admin.html", "css/base.css", "css/waiter.css", "css/kitchen.css", "css/admin.css", "css/home.css",

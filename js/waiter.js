@@ -1,7 +1,7 @@
 // Ofitsiant (menyu) planshet ilovasi
 import { createStore, newId } from "./sync.js";
 import { activate } from "./license.js";
-import { createWinback, normCode, fmtDay } from "./winback.js";
+import { createWinback, normCode, fmtDay, fmtPhone, phoneOk, loadQrLib, qrData, couponActive } from "./winback.js";
 import {
   getRid, esc, money, fullName, initials, ago, clock, shortNo, orderTotal, applyBrand, logoHtml, itemVisual,
   unlockAudio, chime, vibrate, keepAwake, toast, modal, confirmBox, connBadge, registerSW, link
@@ -22,6 +22,9 @@ const agoL = (ts) => {
 const ST = (t) => `${L("Stol", "Стол", "Table")} ${t}`;
 const store = createStore(rid, ACT);
 const wb = createWinback(store, ACT);
+const wbOn = () => !!wb.active?.();
+// Mijoz bazasi o'zgardi (QR skanerlandi, kupon berildi): stollar ekranidagi belgilar yangilanadi
+wb.on?.(() => { if (ui.view === "tables" && ui.me && !document.querySelector(".modal-back")) render(); });
 const seenImg = new Set(); // allaqachon yuklangan rasmlar (qayta chizishda darhol ko'rsatiladi)
 let imgObserver = null;
 const S = store.state;
@@ -555,12 +558,30 @@ function tableCard(t) {
   return `
   <button class="table-card st-${st.key}" data-table="${esc(t.id)}">
     <div class="tc-top"><span class="tc-no">${esc(t.no)}</span>${tableGuests(t) ? `<span class="tc-seats">👤 ${tableGuests(t)}</span>` : ""}</div>
+    ${wbBadges(t, st)}
     <div class="tc-status">${st.label}</div>
     ${st.key === "reserved" && st.res.note ? `<div class="tc-res">${esc(st.res.note)}</div>` : ""}
     ${st.key === "ready" ? `<div class="tc-go">${L("Mijozga olib boring", "Отнесите гостю", "Take it to the guest")}</div>` : ""}
     ${st.key === "reserved" ? `<div class="tc-meta"><span>${clock(st.res.at)} ${L("da bron qilindi", "— забронирован", "reserved at")}</span></div>` : st.key !== "free" && st.key !== "other" ? `<div class="tc-meta"><b>${money(total, cur())}</b><span>${st.key === "served" ? `${agoL(Math.max(...st.orders.map((o) => o.servedAt || 0)))} ${L("oldin berildi", "назад подано", "ago served")}` : since ? agoL(since) : ""}</span></div>` : `<div class="tc-meta"><span>&nbsp;</span></div>`}
     <div class="tc-waiter">${st.key === "free" ? "&nbsp;" : esc(fullName(w) || st.res?.waiterName || "—")}</div>
   </button>`;
+}
+
+// "Qayta tashrif": stol kartasida bazaga qo'shilgan mijozlar soni va qo'llangan kupon
+function wbBadges(t, st) {
+  if (!wbOn() || st.key === "other") return "";
+  const n = wb.tableGuests(t.id).length;
+  const cp = activeOrders(t.id).find((o) => o.disc) || wb.heldFor(t.id);
+  if (!n && !cp) return "";
+  return `<div class="tc-wb">${n ? `<span class="tc-base" title="${L("Bazadagi mijozlar", "Гости в базе", "Guests in base")}">✓ ${n} ${L("bazada", "в базе", "in base")}</span>` : ""}${cp ? `<span class="tc-cp">🎟 ${cp.disc?.pct ?? cp.c?.pct}%</span>` : ""}</div>`;
+}
+const wbButtons = () => wbOn() ? `<div class="tap-wb">
+      <button class="btn btn-ghost btn-lg" id="tapBase">👤 ${L("Mijozni bazaga", "Гость в базу", "Add guest")}</button>
+      <button class="btn btn-ghost btn-lg" id="tapCoupon">🎟 ${L("Kupon", "Купон", "Coupon")}</button>
+    </div>` : "";
+function bindWbButtons(m, close, t) {
+  m.querySelector("#tapBase")?.addEventListener("click", () => { close(); guestBaseModal(t); });
+  m.querySelector("#tapCoupon")?.addEventListener("click", () => { close(); couponModal(t); });
 }
 
 // Bo'sh stol — darhol menyu; band stol — "Buyurtma qo'shish" yoki "Yakunlash"
@@ -575,6 +596,7 @@ function tableTap(tid) {
     <div class="modal-head"><h3>${ST(esc(t.no))}</h3><button class="icon-btn" data-close>✕</button></div>
     <div class="modal-body">
       <p class="tap-status">${st.label} · <b>${money(total, cur())}</b></p>
+      ${wbButtons()}
     </div>
     <div class="modal-actions tap-actions">
       <button class="btn btn-info btn-lg btn-block" id="tapAdd">➕ ${L("Buyurtma qo'shish", "Добавить заказ", "Add to order")}</button>
@@ -583,6 +605,7 @@ function tableTap(tid) {
     onMount(m, close) {
       m.querySelector("#tapAdd").addEventListener("click", () => { close(); openTable(tid); });
       m.querySelector("#tapClose").addEventListener("click", () => { close(); billModal(t); });
+      bindWbButtons(m, close, t);
     }
   });
 }
@@ -622,6 +645,7 @@ function freeTap(t, st) {
         : `<p class="tap-status">${L("Bo'sh stol", "Свободный стол", "Free table")}</p>
            <div class="guests-pick"><small>${L("Necha kishi?", "Сколько гостей?", "How many guests?")}</small>
              <div class="gp-row"><button type="button" class="gp-btn" data-g="-1">−</button><b id="gpN">2</b><button type="button" class="gp-btn" data-g="1">+</button></div></div>`}
+      ${wbButtons()}
     </div>
     <div class="modal-actions tap-actions">
       <button class="btn btn-info btn-lg btn-block" id="tapOrder">🍽 ${res ? L("Mijoz keldi · Buyurtma", "Гость пришёл · Заказ", "Guest arrived · Order") : L("Buyurtma berish", "Принять заказ", "Take order")}</button>
@@ -639,6 +663,7 @@ function freeTap(t, st) {
         ui.guests = { ...(ui.guests || {}), [t.id]: res ? (res.guests || 0) : n };
         close(); openTable(t.id);
       });
+      bindWbButtons(m, close, t);
       m.querySelector("#tapRes")?.addEventListener("click", () => {
         const me = meW();
         store.setReserve(t.id, { at: Date.now(), tableNo: t.no, waiterId: me.id, waiterName: fullName(me), guests: n });
@@ -1255,7 +1280,8 @@ function billModal(t) {
   // "Qayta tashrif" kuponi: chegirma taomlar summasidan, xizmat haqi to'liq summadan
   const discO = orders.find((o) => o.disc);
   const disc = discO ? Math.round(sub * discO.disc.pct / 100) : 0;
-  const coupons = wb.ready && wb.can("winback");
+  const coupons = wbOn();
+  const based = coupons ? wb.tableGuests(t.id) : [];
   const total = sub - disc + service;
   const notServed = orders.filter((o) => o.status === "new" || o.status === "cooking" || o.status === "ready").length;
   const w = waiterById(tableWaiterId(t));
@@ -1271,6 +1297,10 @@ function billModal(t) {
         <div class="sum-row big"><span>To'lov uchun</span><b>${money(total, cur())}</b></div>
         <p class="muted small">${L("Ofitsiant", "Официант", "Waiter")}: ${esc(fullName(w))} · ${clock()}</p>
       </div>
+      ${coupons ? `<div class="bill-base ${based.length ? "ok" : ""}"><span>${based.length
+        ? `✓ ${L(`Mijoz bazasida: ${based.length} kishi. Yopilganda ularga ${wb.settings().pct}% kupon beriladi.`, `В базе: ${based.length}. После закрытия им будет выдан купон ${wb.settings().pct}%.`, `In the base: ${based.length}. They get a ${wb.settings().pct}% coupon on closing.`)}`
+        : `👤 ${L("Mijoz bazaga qo'shilmagan: keyingi tashrifga kupon olmaydi.", "Гость не добавлен в базу: купон не получит.", "Guest not in the base: no coupon next time.")}`}</span>
+        <button class="btn btn-ghost" id="billBase">${based.length ? L("+ yana", "+ ещё", "+ more") : L("Qo'shish", "Добавить", "Add")}</button></div>` : ""}
       ${notServed ? `<p class="warn-note">⚠️ ${L(`${notServed} ta chek hali mijozga berilmagan.`, `Ещё не подано чеков: ${notServed}.`, `${notServed} check(s) not served yet.`)}</p>` : ""}
     </div>
     <div class="modal-actions">
@@ -1279,6 +1309,7 @@ function billModal(t) {
     </div>`, {
     onMount(m, close) {
       m.querySelector("#coupon")?.addEventListener("click", () => { close(); couponModal(t); });
+      m.querySelector("#billBase")?.addEventListener("click", () => { close(); guestBaseModal(t, () => billModal(t)); });
       m.querySelector("#undisc")?.addEventListener("click", () => {
         store.updateOrder(discO.id, { disc: null });
         wb.release?.(discO.disc.gid, discO.disc.code);
@@ -1299,8 +1330,92 @@ function billModal(t) {
         toast(`${ST(esc(t.no))} ${L("yopildi va bo'shadi", "закрыт и свободен", "closed and free")} · ${money(total, cur())}`, { kind: "ok", timeout: 5000 });
         ui.view = "tables";
         render();
-        showReceipt({ t, w, orders, lines, disc: disc ? { pct: discO.disc.pct, code: discO.disc.code, amount: disc } : null });
+        // "Qayta tashrif": stoldagi mijozlarga berilgan yangi kuponlar chekda ham chiqadi (Telegram'i yo'qlar uchun asosiy yo'l)
+        let newCoupons = [];
+        if (coupons) {
+          await Promise.race([wb.settled, new Promise((r) => setTimeout(r, 2500))]);
+          await loadQrLib();
+          const ids = new Set(orders.flatMap((o) => S.orders[o.id]?.wb || o.wb || []));
+          if (discO) ids.add(discO.disc.gid);
+          newCoupons = [...ids].map((id) => S.guests[id]?.coupon).filter((c) => couponActive(c) && c.issuedAt === now).slice(0, 4);
+        }
+        showReceipt({ t, w, orders, lines, disc: disc ? { pct: discO.disc.pct, code: discO.disc.code, amount: disc } : null, coupons: newCoupons });
       });
+    }
+  });
+}
+
+// ---------- "Qayta tashrif": mijozni bazaga qo'shish ----------
+// Ofitsiant mijoz o'tirishi bilan (buyurtmadan oldin ham) shu oynani ochadi:
+//  1) planshet ekranidagi QR kodni mijoz telefoni bilan skanerlaydi -> Telegram bot -> raqam (eng oson, kupon Telegram'ga keladi);
+//  2) Telegram'i yo'q mijoz: raqamini ofitsiant yozadi, kupon chekda chiqadi.
+// Stolda 2-3 kishi bo'lsa, har biri shu QR kodni skanerlaydi: hammasi shu stolga yoziladi.
+const maskPhone = (p) => { const f = fmtPhone(p); return f.length > 8 ? f.slice(0, 8) + " *** ** " + f.slice(-2) : f; };
+function guestBaseModal(t, after = null) {
+  if (!wbOn()) return;
+  const link = wb.botLink(t.id);
+  const pct = wb.settings().pct;
+  let offs = [];
+  const cleanup = () => { offs.forEach((f) => f()); offs = []; };
+  modal(`
+    <div class="modal-head"><h3>👤 ${L("Mijoz bazasi", "База гостей", "Guest base")} · ${ST(esc(t.no))}</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body gb">
+      ${link ? `<div class="gb-qr">
+        <div class="gb-qrimg" id="gbQr"></div>
+        <div class="gb-steps">
+          <p class="gb-gift">🎁 ${L(`Keyingi tashrifga ${pct}% chegirma`, `Скидка ${pct}% на следующий визит`, `${pct}% off the next visit`)}</p>
+          <ol>
+            <li>${L("Telefon kamerasini shu QR kodga qarating", "Наведите камеру телефона на QR-код", "Point the phone camera at the QR code")}</li>
+            <li>${L("Telegram ochiladi: tilni tanlang", "Откроется Telegram: выберите язык", "Telegram opens: pick a language")}</li>
+            <li>${L("«📱 Raqamni yuborish» ni bosing", "Нажмите «📱 Отправить номер»", "Tap “📱 Share my number”")}</li>
+          </ol>
+          <small class="muted">${L("Stoldagi har bir mehmon skanerlashi mumkin.", "Каждый гость за столом может отсканировать.", "Every guest at the table can scan.")}${wb.demo ? ` <b>${L("Namoyish: QR namuna", "Демо: образец QR", "Demo: sample QR")}</b>` : ""}</small>
+        </div></div>`
+      : `<p class="warn-note">🤖 ${L("Telegram bot hali ulanmagan. Hozircha raqamni pastda yozing: kupon chekda chiqadi.", "Telegram-бот ещё не подключён. Пока впишите номер ниже: купон будет на чеке.", "The Telegram bot is not connected yet. Type the number below: the coupon prints on the receipt.")}</p>`}
+      <h4 class="gb-h">${L("Shu stoldagi mijozlar", "Гости за этим столом", "Guests at this table")} <b id="gbN"></b></h4>
+      <div id="gbList" class="gb-list"></div>
+      <div class="gb-manual">
+        <h4 class="gb-h">📞 ${L("Telegram yo'qmi? Raqamini yozing", "Нет Telegram? Впишите номер", "No Telegram? Type the number")}</h4>
+        <div class="gb-row">
+          <input id="gbPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="+998 90 123 45 67">
+          <input id="gbName" autocomplete="off" placeholder="${L("Ismi (ixtiyoriy)", "Имя (необязательно)", "Name (optional)")}">
+          <button class="btn btn-primary" id="gbAdd">+ ${L("Qo'shish", "Добавить", "Add")}</button>
+        </div>
+        <p class="hint">${L(`Mijozdan so'rang: "Keyingi safar ${pct}% chegirma berishimiz uchun raqamingizni yozib qo'yaylikmi?" Rozi bo'lsa yozing. Raqam faqat shu restoran chegirmalari uchun.`, `Спросите гостя: «Запишем ваш номер, чтобы в следующий раз дать скидку ${pct}%?» Записывайте только с согласия. Номер нужен только для скидок этого ресторана.`, `Ask the guest: “May we save your number to give you ${pct}% off next time?” Save it only with consent; it is used only for this restaurant's discounts.`)}</p>
+      </div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary btn-lg btn-block" id="gbDone">${L("Tayyor", "Готово", "Done")}</button></div>`, {
+    onMount(m, close) {
+      const done = () => { cleanup(); close(); after?.(); };
+      m.querySelector("#gbDone").addEventListener("click", done);
+      m.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", cleanup));
+      if (link) loadQrLib().then(() => { const src = qrData(link, 8, 2); const box = m.querySelector("#gbQr"); if (box) box.innerHTML = src ? `<img src="${src}" alt="QR">` : esc(link); });
+      const draw = () => {
+        if (!document.body.contains(m)) return cleanup();
+        const list = wb.tableGuests(t.id);
+        m.querySelector("#gbN").textContent = list.length ? `(${list.length})` : "";
+        m.querySelector("#gbList").innerHTML = list.map((g) => {
+          const visits = Object.keys(g.visits || {}).length;
+          return `<div class="gb-item"><span class="gb-src">${g.chat ? "✈️" : "📞"}</span>
+            <div><b>${esc(g.name || maskPhone(g.phone))}</b><small>${g.name ? esc(maskPhone(g.phone)) + " · " : ""}${g.user ? "@" + esc(g.user) + " · " : ""}${visits ? L(`${visits + 1}-tashrif`, `${visits + 1}-й визит`, `visit #${visits + 1}`) : L("yangi mijoz", "новый гость", "new guest")}${couponActive(g.coupon) ? ` · 🎟 ${L("kuponi bor", "есть купон", "has a coupon")}` : ""}</small></div>
+            <button class="icon-btn" data-un="${esc(g.id)}" title="${L("Stoldan olib tashlash", "Убрать со стола", "Remove from table")}">✕</button></div>`;
+        }).join("") || `<p class="muted gb-empty">${L("Hali hech kim qo'shilmagan. Mijoz QR kodni skanerlashi bilan shu yerda paydo bo'ladi.", "Пока никого. Гость появится здесь, как только отсканирует QR-код.", "Nobody yet. Guests appear here as soon as they scan the QR code.")}</p>`;
+        m.querySelectorAll("[data-un]").forEach((b) => b.addEventListener("click", () => { wb.unlink(t.id, b.dataset.un); setTimeout(draw, 50); }));
+      };
+      offs.push(wb.on(draw), store.on((e) => { if (e.type === "order") draw(); }));
+      draw();
+      const add = async () => {
+        const ph = m.querySelector("#gbPhone"), nm = m.querySelector("#gbName");
+        if (!phoneOk(ph.value)) { toast(L("Raqamni to'liq yozing: +998 90 123 45 67", "Введите номер полностью: +998 90 123 45 67", "Type the full number: +998 90 123 45 67"), { kind: "error" }); ph.focus(); return; }
+        const r = await wb.addManual({ phone: ph.value, name: nm.value.trim(), tableId: t.id, by: fullName(meW()) });
+        if (!r.ok) return;
+        ph.value = ""; nm.value = "";
+        vibrate([60]);
+        toast(r.known ? `✓ ${L("Doimiy mijoz: bazada bor, stolga yozildi", "Постоянный гость: уже в базе, записан за стол", "Regular guest: already in base, added to table")}` : `✓ ${L("Mijoz bazaga qo'shildi", "Гость добавлен в базу", "Guest added")}`, { kind: "ok" });
+        draw();
+      };
+      m.querySelector("#gbAdd").addEventListener("click", add);
+      m.querySelector("#gbPhone").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
     }
   });
 }
@@ -1327,22 +1442,22 @@ function couponModal(t) {
     <div class="modal-actions"><button class="btn btn-primary btn-lg btn-block" id="cpGo">${L("Tekshirish", "Проверить", "Check")}</button></div>`, {
     onMount(m, close) {
       const res = m.querySelector("#cpRes");
-      const finish = () => { stop(); close(); billModal(t); };
       m.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", stop));
       const tryCode = (raw) => {
         if (done) return;
         const r = wb.check(raw, t.id);
         if (!r.ok) { res.className = "cp-res bad"; res.textContent = COUPON_ERR[r.err](r.c); return; }
         const orders = activeOrders(t.id);
-        if (!orders.length) { res.className = "cp-res bad"; res.textContent = L("Stolda ochiq chek yo'q", "На столе нет открытого чека", "No open check on this table"); return; }
-        if (orders.some((o) => o.disc)) { res.className = "cp-res bad"; res.textContent = L("Bu chekda allaqachon kupon bor", "К этому чеку уже применён купон", "This check already has a coupon"); return; }
+        const held = wb.heldFor(t.id);
+        if (orders.some((o) => o.disc) || (held && held.c.code !== r.c.code)) { res.className = "cp-res bad"; res.textContent = L("Bu stolda allaqachon kupon bor", "К этому столу уже применён купон", "This table already has a coupon"); return; }
         done = true;
-        store.updateOrder(orders[0].id, { disc: { code: r.c.code, pct: r.c.pct, gid: r.g.id } });
+        if (orders.length) store.updateOrder(orders[0].id, (o) => ({ disc: { code: r.c.code, pct: r.c.pct, gid: r.g.id }, wb: [...new Set([...(o.wb || []), r.g.id])] }));
         wb.hold(r.g, t.id);
         res.className = "cp-res ok";
-        res.textContent = `${r.c.pct}% ${L("chegirma amal qilyapti ✓", "скидка применена ✓", "discount applied ✓")}`;
+        const who = r.g.name || fmtPhone(r.g.phone);
+        res.innerHTML = `${r.c.pct}% ${L("chegirma amal qilyapti ✓", "скидка применена ✓", "discount applied ✓")}<small>${esc(who)} · ${orders.length ? L("hisobda chiqadi", "будет в счёте", "shown on the bill") : L("buyurtma berilgach chekka qo'shiladi", "добавится к чеку после заказа", "added to the check after ordering")}</small>`;
         vibrate([80]);
-        setTimeout(finish, 1300);
+        setTimeout(() => { stop(); close(); if (orders.length) billModal(t); else { render(); } }, 1600);
       };
       m.querySelector("#cpGo").addEventListener("click", () => tryCode(m.querySelector("#cpCode").value));
       m.querySelector("#cpCode").addEventListener("keydown", (e) => { if (e.key === "Enter") tryCode(e.target.value); });
@@ -1383,7 +1498,19 @@ async function startScan(video, onText) {
 }
 
 // ---------- Chek chop etish (58/80 mm termoprinter) ----------
-function receiptHtml({ t, w, orders, lines, pay, split = 0, title = "", disc = null }) {
+// Chek ostidagi "keyingi tashrif" kuponi (Telegram'i yo'q mijoz shu qog'oz bilan qaytadi)
+function couponReceiptHtml(coupons = []) {
+  return coupons.map((c) => `<hr><div class="c cpn">
+      <div class="b">🎁 KEYINGI TASHRIFGA ${c.pct}% CHEGIRMA</div>
+      <div class="sm">Скидка ${c.pct}% на следующий визит</div>
+      ${qrData(c.code, 4, 1) ? `<img class="cqr" src="${qrData(c.code, 4, 1)}">` : ""}
+      <div class="ccode">${esc(c.code)}</div>
+      <div class="sm">${fmtDay(c.until)} gacha · до ${fmtDay(c.until)}</div>
+      <div class="sm">Buyurtmadan oldin ofitsiantga ko'rsating</div>
+    </div>`).join("");
+}
+
+function receiptHtml({ t, w, orders, lines, pay, split = 0, title = "", disc = null, coupons = [] }) {
   const r = cfg().restaurant;
   const width = String(r.receiptWidth || "80") === "58" ? 58 : 80;
   const c = cfg().restaurant.currency || "so'm";
@@ -1404,6 +1531,7 @@ function receiptHtml({ t, w, orders, lines, pay, split = 0, title = "", disc = n
     hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
     table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 1px 0; } td.r { text-align: right; white-space: nowrap; padding-left: 6px; }
     .opt { font-size: .85em; } .tot td { font-weight: 700; font-size: 1.2em; padding-top: 3px; } .b { font-weight: 700; }
+    .cpn { border: 1px dashed #000; padding: 4px 2px 6px; } .cqr { width: 30mm; height: 30mm; image-rendering: pixelated; display: block; margin: 4px auto; } .ccode { font-size: 1.6em; font-weight: 700; letter-spacing: .12em; }
   </style></head><body>
     <div class="c">${r.logo ? `<img class="logo" src="${esc(r.logo)}">` : ""}<h1>${esc(r.name)}</h1>
       ${r.address ? `<div class="sm">${esc(r.address)}</div>` : ""}${r.phone ? `<div class="sm">${esc(r.phone)}</div>` : ""}</div>
@@ -1431,12 +1559,13 @@ function receiptHtml({ t, w, orders, lines, pay, split = 0, title = "", disc = n
     </table>
     <hr>
     <div class="c sm">${esc(r.receiptNote || "Rahmat! Yana kutib qolamiz")}</div>
+    ${couponReceiptHtml(coupons)}
     <div class="c sm" style="margin-top:4px">Smart Menyu</div>
   </body></html>`;
 }
 
 // Termoprinter uchun oddiy matnli chek (58 mm: 32 belgi, 80 mm: 48 belgi)
-function receiptText({ t, w, orders, lines, disc = null }) {
+function receiptText({ t, w, orders, lines, disc = null, coupons = [] }) {
   const r = cfg().restaurant;
   const W = String(r.receiptWidth || "80") === "58" ? 32 : 48;
   const c = r.currency || "so'm";
@@ -1458,7 +1587,9 @@ function receiptText({ t, w, orders, lines, disc = null }) {
   out.push(line, lr("Jami", m(sub)));
   if (disc) out.push(lr(`Chegirma ${disc.pct}% (${disc.code})`, "-" + m(disc.amount)));
   if (rate) out.push(lr(`Xizmat ${rate}%`, m(service)));
-  out.push(lr("TO'LOV", m(sub - (disc?.amount || 0) + service)), line, center(r.receiptNote || "Rahmat! Yana kutib qolamiz"), center("Smart Menyu"), "", "", "");
+  out.push(lr("TO'LOV", m(sub - (disc?.amount || 0) + service)), line, center(r.receiptNote || "Rahmat! Yana kutib qolamiz"));
+  for (const k of coupons) out.push(line, center(`KEYINGI TASHRIFGA ${k.pct}% CHEGIRMA`), center(`Скидка ${k.pct}% на следующий визит`), center(`KOD: ${k.code}`), center(`${fmtDay(k.until)} gacha`), center("Buyurtmadan oldin ko'rsating"));
+  out.push(center("Smart Menyu"), "", "", "");
   return out.filter((x, i) => typeof x === "string" && (x !== "" || i >= out.length - 3)).join("\n");
 }
 

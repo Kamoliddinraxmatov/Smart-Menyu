@@ -16,7 +16,7 @@ export const PLANS = [
 // Funksiya -> u ochiladigan eng past tarif. Bu yerda yo'q funksiyalar hamma tarifda ochiq
 // (18 oktabrgacha qilingan hamma narsa: menyu, oshxona, hisobotlar, xizmat haqi va h.k.).
 export const FEATURES = {
-  winback: { plan: "biznes", name: "Qayta tashrif: mijozni chegirma bilan qaytarish" },
+  winback: { plan: "biznes", name: "Qayta sotuv: mijoz bazasi va QR kupon bilan qaytarish" },
   winbackAuto: { plan: "premium", name: "Qayta tashrif: kupon tugashidan 3 kun oldin avtomatik yuborish" }
 };
 
