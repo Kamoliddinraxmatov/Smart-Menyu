@@ -49,6 +49,29 @@
   function getN(key) { try { return +localStorage.getItem(key) || 0; } catch (e) { return 0; } }
   function setN(key, v) { try { localStorage.setItem(key, String(v)); } catch (e) {} }
 
+  // ---- Versiya yozuvi (bosh sahifa va boshqaruvda, pastki o'ng burchakda): qaysi ilova va sayt versiyasi turgani ko'rinadi
+  var appVer = !U ? (C && C.isNativePlatform && C.isNativePlatform() ? "eski 1.0 (o'zi yangilanmaydi)" : "brauzer") : "…", siteVer = "…";
+  var page = (location.pathname.split("/").pop() || "index.html").replace(".html", "");
+  var label = null;
+  function drawVer() {
+    if (page !== "index" && page !== "admin") return;
+    if (!label) {
+      label = document.createElement("div");
+      label.style.cssText = "position:fixed;right:8px;bottom:4px;z-index:2147481000;font:11px/1.3 system-ui,sans-serif;color:#A69C91;opacity:.55;pointer-events:none";
+      document.body.appendChild(label);
+    }
+    label.textContent = "Ilova: " + appVer + " · Sayt: " + siteVer;
+  }
+  setTimeout(drawVer, 500);
+  if (U) {
+    var setApp = function (n, auto) { appVer = n > 1 ? "1.0." + n + (auto ? " (avto)" : "") : "1.0"; drawVer(); };
+    var oldVer = function () { U.check().then(function (r) { setApp(r.current, false); }, function () { appVer = "?"; drawVer(); }); };
+    try {
+      if (typeof U.info === "function") U.info().then(function (i) { if (i && "silent" in i) setApp(i.current, true); else oldVer(); }, oldVer);
+      else oldVer();
+    } catch (e) { oldVer(); }
+  }
+
   // ================= 1) Veb qism =================
   var webBase = null, webNew = false;
   // Internetsiz ochilgan bo'lsa, sahifa keshdan (eski bo'lishi mumkin) — internet qaytgach bir marta yangilab olamiz
@@ -57,7 +80,7 @@
     if (!online() || !window.fetch) return;
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j || !j.v) return;
-      if (webBase === null) { webBase = j.v; if (startedOffline) webNew = true; }
+      if (webBase === null) { webBase = j.v; siteVer = j.v.slice(0, 7); drawVer(); if (startedOffline) webNew = true; }
       else if (j.v !== webBase) webNew = true;
     }, function () {});
   }
@@ -109,6 +132,10 @@
           show('<b>Avtomatik yangilanishni yoqing (2-qadam)</b><p>Bir marta: ochilgan oynada "Smart Menyu" uchun <b style="display:inline;font-size:16px">Boshqa ilovalar ustidan ko\'rsatish</b> ni yoqing. Shunda yangilangach ilova o\'zi qayta ochiladi.</p>' +
             '<div class="u-row"><button id="u-go">Sozlash</button><button class="g" id="u-later">Keyinroq</button></div>');
           on("u-go", function () { U.openSetting({ what: "overlay" }); });
+        } else if (i.pauseIfUnused) {
+          show('<b>Avtomatik yangilanishni yoqing (3-qadam)</b><p>Bir marta: ochilgan oynada <b style="display:inline;font-size:16px">"Ishlatilmasa to\'xtatish"</b> (Приостановить работу, если не используется) ni <b style="display:inline;font-size:16px">o\'chiring</b>. Aks holda Android ruxsatlarni olib qo\'yadi va oshxona signali to\'xtaydi.</p>' +
+            '<div class="u-row"><button id="u-go">Sozlash</button><button class="g" id="u-later">Keyinroq</button></div>');
+          on("u-go", function () { U.openSetting({ what: "unused" }); });
         } else {
           if (box && /u-later/.test(box.innerHTML)) hide();
           return;

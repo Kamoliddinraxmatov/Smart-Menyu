@@ -101,6 +101,10 @@ public class UpdaterPlugin extends Plugin {
         r.put("owner", deviceOwner());
         r.put("silent", deviceOwner() || Build.VERSION.SDK_INT >= 31);
         r.put("canInstall", Build.VERSION.SDK_INT < 26 || ctx.getPackageManager().canRequestPackageInstalls());
+        // "Ishlatilmasa ilovani to'xtatish" (Android 11+): yoqilgan bo'lsa ruxsatlar bekor bo'lib, oshxona signali va yangilanish to'xtashi mumkin
+        boolean hib = false;
+        try { if (Build.VERSION.SDK_INT >= 30) hib = !ctx.getPackageManager().isAutoRevokeWhitelisted(); } catch (Exception ignored) {}
+        r.put("pauseIfUnused", hib);
         r.put("canReopen", deviceOwner() || Build.VERSION.SDK_INT < 29 || (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(ctx)));
         call.resolve(r);
     }
@@ -288,7 +292,9 @@ public class UpdaterPlugin extends Plugin {
         Context ctx = getContext();
         String what = call.getString("what", "install");
         Intent i;
-        if ("overlay".equals(what) && Build.VERSION.SDK_INT >= 23) {
+        if ("unused".equals(what) && Build.VERSION.SDK_INT >= 30) {
+            i = new Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.parse("package:" + ctx.getPackageName()));
+        } else if ("overlay".equals(what) && Build.VERSION.SDK_INT >= 23) {
             i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
         } else if (Build.VERSION.SDK_INT >= 26) {
             i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
