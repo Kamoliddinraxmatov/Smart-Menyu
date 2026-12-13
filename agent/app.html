@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0D0B0A">
   <meta name="robots" content="noindex">
   <!-- Versiya: o'zgartirganda shu raqamni va version.json ni birga oshiring -->
-  <meta name="agent-version" content="4">
+  <meta name="agent-version" content="5">
   <title>Smart Menyu · Agent</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="logo-192.png">
@@ -48,7 +48,7 @@
     .plan { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .plan .name { font-size: 22px; font-weight: 700; }
     .plan .price { font-size: 20px; font-weight: 700; color: var(--gold); }
-    .plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+    .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
     .plans button { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 10px; padding: 9px 2px 7px; cursor: pointer; }
     .plans button small { display: block; font-size: 10px; font-weight: 500; color: var(--muted); margin-top: 2px; }
     .plans button.on { background: var(--gold); color: #1b140c; border-color: var(--gold); }
@@ -94,10 +94,7 @@
       <h2>Restoran raqamlari</h2>
       <label><span>Restoran nomi (ixtiyoriy)</span><input id="name" class="small" type="text" placeholder="Masalan: Rayhon"></label>
       <label><span>Manzil (ixtiyoriy)</span><input id="addr" class="small" type="text" placeholder="Masalan: Chilonzor, 9-kvartal"></label>
-      <div class="row">
-        <label><span>Bir smenada nechta ofitsiant</span><input id="waiters" type="number" inputmode="numeric" min="1" value="3"></label>
-        <label><span>Oshxona ekrani, dona</span><input id="kitchen" type="number" inputmode="numeric" min="0" value="1"></label>
-      </div>
+      <label><span>Bir smenada nechta ofitsiant</span><input id="waiters" type="number" inputmode="numeric" min="1" value="3"></label>
       <label><span>Kuniga nechta chek</span><input id="checks" type="number" inputmode="numeric" min="1" value="150"></label>
       <label><span>O'rtacha chek, so'm</span><input id="avg" type="text" inputmode="numeric" value="150 000"></label>
       <details>
@@ -129,9 +126,10 @@
     <div class="card">
       <h2>Tarifni tanlang</h2>
       <div class="plans" id="plans"></div>
-      <div class="plan"><span class="name" id="pName">Standart</span><span class="price" id="pPrice">440 000</span></div>
+      <div class="plan"><span class="name" id="pName">Biznes</span><span class="price" id="pPrice">2 420 000</span></div>
+      <div class="note" id="pNote" style="margin-top:2px"></div>
       <div id="pPills"></div>
-      <div class="line" style="margin-top:10px"><div>Planshetlar<em id="tabNote"></em></div><b id="tabSum">0</b></div>
+      <div class="line" style="margin-top:10px"><div>Boshlang'ich to'lov<em id="tabNote"></em></div><b id="tabSum">0</b></div>
       <div class="line"><div>Oyiga qoplanadigan yo'qotish<em id="covNote"></em></div><b class="pos" id="cov">0</b></div>
       <div class="line"><div>Obuna</div><b class="neg" id="fee">0</b></div>
       <div class="line"><div><b>Oyiga sof foyda</b></div><b id="netp">0</b></div>
@@ -139,7 +137,9 @@
         <div><b id="roi">0</b><span>har 1 so'm obunaga qaytadigan pul</span></div>
         <div><b id="payDays">0</b><span>obuna necha kunda o'zini oqlaydi</span></div>
       </div>
+      <div class="line"><div>Boshlang'ich to'lov qaytadi<em>oylik sof foyda hisobidan</em></div><b class="gold" id="setupBack">—</b></div>
       <div id="upsell" class="note" style="margin-top:10px"></div>
+      <p class="note" style="margin-top:8px">Oylik obuna so'mda Markaziy bank kursi bo'yicha: 1 $ = 12 101,96 so'm (08.12.2026). To'lov kuni kursga qarab o'zgarishi mumkin.</p>
     </div>
 
     <div class="card">
@@ -194,14 +194,13 @@
 <button class="btn btn-gold" id="upd" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;z-index:8">Yangi versiya tayyor · Yangilash</button>
 
 <script>
-// Tariflar: sotuv-rejasi.md (2026-10-17). Tarif planshet soniga qarab: har ofitsiantga bitta + oshxona ekrani. Planshet 1 100 000, 2 oyga bo'lib.
+// Tariflar: abonent tariflari, 08.12.2026 (1 $ = 12 101,96 so'm). Egasi ilovasidagi js/plan.js bilan bir xil bo'lsin.
+// tabs = planshet, soat va chaqiruv tugmasi soni (har ofitsiantga bittadan), setup = boshlang'ich to'lov (qurilmalar bilan).
 const PLANS = [
-  { name: "Start", tabs: 2, price: 299000 },
-  { name: "Standart", tabs: 4, price: 440000 },
-  { name: "Biznes", tabs: 6, price: 599000, winback: true },
-  { name: "Premium", tabs: 10, price: 950000, winback: true, auto: true }
+  { name: "Start", note: "Kichik kafe va choyxonalar uchun", tabs: 2, screen: "Monoblok", setup: 5000000, price: 1210000, usd: 100 },
+  { name: "Biznes", note: "O'rta restoranlar uchun", tabs: 5, screen: "Monoblok", setup: 8000000, price: 2420000, usd: 200, winback: true },
+  { name: "Premium", note: "Katta zal va restoranlar uchun", tabs: 10, screen: "Kompyuter", setup: 12000000, price: 3631000, usd: 300, winback: true, auto: true }
 ];
-const TABLET = 1100000;
 const QUESTIONS = [
   ["O'tgan oyda nechta taom xato tayyorlanib qaytdi?", "Buyurtma xatosi, isrof. Javob: buyurtma to'g'ri oshxona ekraniga boradi."],
   ["Siz yo'q kuni kassadan o'tmagan chek bo'lmaganiga ishonasizmi?", "Nazorat. Javob: har bir buyurtma telefoningizdagi hisobotda."],
@@ -220,7 +219,7 @@ let chosen = store.get("agent-plan", null);   // agent tanlagan tarif; null bo'l
 function suggested(need) { return PLANS.find((p) => need <= p.tabs) || PLANS[PLANS.length - 1]; }
 
 function calc() {
-  const need = num("waiters") + num("kitchen"), checks = num("checks"), avg = num("avg");
+  const need = num("waiters"), checks = num("checks"), avg = num("avg");
   const errors = num("errors"), dish = num("dish");
   const reg = num("reg") / 100, ret = num("ret") / 100, disc = num("disc") / 100;
   const sales = checks * avg * 30;
@@ -244,10 +243,12 @@ function render() {
     `<button data-p="${x.name}" class="${x === p ? "on" : ""}">${x.name}<small>${x === r.sug ? "tavsiya" : short(x.price)}</small></button>`).join("");
   $("pName").textContent = p.name;
   $("pPrice").textContent = fmt(p.price) + " /oy";
-  $("pPills").innerHTML = [p.tabs + " planshetgacha", "kerak: " + r.need, p.winback ? "Qayta tashrif ✓" : null, p.auto ? "avto-yuborish" : null]
+  $("pNote").textContent = p.note + " · $" + p.usd + " / oy";
+  $("pPills").innerHTML = [p.tabs + " planshet", p.tabs + " ofitsiant soati", p.tabs + " chaqiruv tugmasi", "1 " + p.screen.toLowerCase(), "kerak: " + r.need + " ofitsiant", p.winback ? "Qayta tashrif ✓" : null, p.auto ? "avto-yuborish" : null]
     .filter(Boolean).map((t) => `<span class="pill">${t}</span>`).join("");
-  $("tabNote").textContent = p.tabs + " × " + fmt(TABLET) + ", 2 oyga bo'lib";
-  $("tabSum").textContent = fmt(p.tabs * TABLET / 2) + " × 2 oy";
+  $("tabNote").textContent = "bir marta, barcha qurilmalar bilan";
+  $("tabSum").textContent = fmt(p.setup);
+  $("setupBack").textContent = r.net > 0 ? Math.max(1, Math.ceil(p.setup / r.net)) + " oyda" : "—";
   $("covNote").textContent = p.winback ? "xato taom + qaytgan mehmon" : "xato taom (Qayta tashrif bu tarifda yo'q)";
   $("cov").textContent = "+" + fmt(r.cov);
   $("fee").textContent = "−" + fmt(p.price);
@@ -257,9 +258,9 @@ function render() {
   $("roi").textContent = roi >= 10 ? Math.round(roi) + " so'm" : roi.toFixed(1).replace(".0", "") + " so'm";
   const daily = r.cov / 30;
   $("payDays").textContent = daily > 0 ? Math.max(1, Math.ceil(p.price / daily)) + " kun" : "—";
-  const bi = PLANS[2];
+  const bi = PLANS[1];
   $("upsell").textContent = p.winback ? "" :
-    `Biznes tarifi (${fmt(bi.price)}) bilan Qayta tashrif ham qo'shiladi: oyiga taxminan ${Math.round(r.back)} ta mehmon qaytadi, +${fmt(r.l3)} so'm tushum. Farqi oyiga ${fmt(bi.price - p.price)} so'm.`;
+    `Biznes tarifi (${fmt(bi.price)} /oy, 5 planshet) bilan Qayta tashrif ham qo'shiladi: oyiga taxminan ${Math.round(r.back)} ta mehmon qaytadi, +${fmt(r.l3)} so'm tushum. Farqi oyiga ${fmt(bi.price - p.price)} so'm.`;
   $("say").textContent = sayText(r);
   store.set("agent-last", inputs());
 }
@@ -274,13 +275,13 @@ function sayText(r) {
   let t = `Restoraningiz har oy taxminan ${short(r.loss)} so'm yo'qotyapti, yiliga bu ${short(r.loss * 12)} so'm. ` +
     `Bu pul hisobotda ko'rinmaydi, lekin har kuni ketyapti. `;
   t += r.net > 0
-    ? `Smart Menyu ${p.name} oyiga ${fmt(p.price)} so'm turadi va har oy taxminan ${short(r.net)} so'm sof foyda qoldiradi. Obuna ${days} kunda o'zini oqlaydi. ` +
+    ? `Smart Menyu ${p.name}: boshlang'ich to'lov ${fmt(p.setup)} so'm (${p.tabs} ta planshet, soat, chaqiruv tugmasi va ${p.screen.toLowerCase()} bilan), keyin oyiga ${fmt(p.price)} so'm. Bu tarif har oy taxminan ${short(r.net)} so'm sof foyda qoldiradi. Obuna ${days} kunda o'zini oqlaydi. ` +
       `Har kuni kutish sizga taxminan ${fmt(r.net / 30)} so'm turadi.`
-    : `Smart Menyu ${p.name} oyiga ${fmt(p.price)} so'm turadi va bu yo'qotishning ${short(r.cov)} so'mini qaytaradi.`;
+    : `Smart Menyu ${p.name}: boshlang'ich to'lov ${fmt(p.setup)} so'm, keyin oyiga ${fmt(p.price)} so'm. Bu tarif yo'qotishning ${short(r.cov)} so'mini qaytaradi.`;
   return t;
 }
 
-const IDS = ["name", "addr", "waiters", "kitchen", "checks", "avg", "errors", "dish", "reg", "ret", "disc"];
+const IDS = ["name", "addr", "waiters", "checks", "avg", "errors", "dish", "reg", "ret", "disc"];
 function inputs() { const o = {}; IDS.forEach((k) => o[k] = $(k).value); return o; }
 function fill(o) {
   IDS.forEach((k) => { if (o && o[k] != null) $(k).value = o[k]; });
@@ -299,7 +300,7 @@ $("share").onclick = async () => {
   const r = last, nm = $("name").value.trim(), ad = $("addr").value.trim();
   const text = (nm ? nm + (ad ? ", " + ad : "") + " uchun hisob\n" : ad ? ad + "\n" : "") +
     `Oylik savdo: ${short(r.sales)} so'm\nXato taom: −${fmt(r.l2)}\nQaytmagan mehmon: −${fmt(r.l3)}\n` +
-    `Jami oyiga: −${fmt(r.loss)} so'm\n\nTarif: ${r.plan.name}, ${fmt(r.plan.price)} so'm/oy\nOyiga sof foyda: ${fmt(r.net)} so'm\n\n${sayText(r)}`;
+    `Jami oyiga: −${fmt(r.loss)} so'm\n\nTarif: ${r.plan.name}, boshlang'ich ${fmt(r.plan.setup)} so'm + ${fmt(r.plan.price)} so'm/oy ($${r.plan.usd})\nOyiga sof foyda: ${fmt(r.net)} so'm\n\n${sayText(r)}`;
   try {
     // Android ilovada (Capacitor) tizimning "Ulashish" oynasi, brauzerda Web Share
     const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;

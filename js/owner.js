@@ -7,7 +7,7 @@ import { OWNER } from "./owner-key.js";
 import { V2, DEFAULT_BROKER } from "./license.js";
 import { createStore } from "./sync.js";
 import { DEFAULT_CONFIG } from "./defaults.js";
-import { PLANS as TARIFFS, FEATURES, planOf, has } from "./plan.js";
+import { PLANS as TARIFFS, FEATURES, planOf, planId, has, USD_RATE as RATE, RATE_DATE } from "./plan.js";
 import {
   passKey, open, seal, importSignKey, sign, importVerifyKey, verify, newEphemeral, wrapFor, genDataKey, importDataKey,
   prettyId, fingerprint, kvGet, kvSet, kvDel, b64, rand, genDeviceKeys, exportPub, unwrapWith
@@ -576,10 +576,10 @@ function renderList() {
 function infoForm(r = {}) {
   return `
     <label class="field"><span>Restoran nomi</span><input id="fName" value="${esc(r.name || "")}" placeholder="Masalan: Rayhon"></label>
-    ${r.rid ? "" : `<label class="field"><span>Tarif</span><select id="fPlan">${TARIFFS.map((t) => `<option value="${t.id}" ${t.id === "standart" ? "selected" : ""}>${t.name} · ${t.tablets} planshet · ${money(t.price)}</option>`).join("")}</select></label>`}
+    ${r.rid ? "" : `<label class="field"><span>Tarif</span><select id="fPlan">${TARIFFS.map((t) => `<option value="${t.id}" ${t.id === "biznes" ? "selected" : ""}>${t.name} · ${tariffKit(t)} · ${money(t.setup)} + ${money(t.price)}/oy</option>`).join("")}</select></label>`}
     <div class="row2">
       <label class="field"><span>Shahar / viloyat</span><input id="fCity" value="${esc(r.city || "")}" placeholder="Masalan: Samarqand"></label>
-      <label class="field"><span>Planshetlar soni (chegara)</span><input id="fMax" type="number" min="1" max="50" value="${esc(r.max || (r.rid ? 5 : planOf("standart").tablets))}"></label>
+      <label class="field"><span>Planshetlar soni (chegara)</span><input id="fMax" type="number" min="1" max="50" value="${esc(r.max || (r.rid ? 5 : planOf("biznes").tablets))}"></label>
     </div>
     <div class="row2">
       <label class="field"><span>Mas'ul shaxs</span><input id="fContact" value="${esc(r.contact || "")}" placeholder="Ism familiya"></label>
@@ -710,8 +710,9 @@ function renderRest(r) {
       <section class="ow-sec">
         <h3>Tarif <small>${planOf(r.plan) ? esc(planOf(r.plan).name) : "tanlanmagan"}</small></h3>
         <p class="ow-hint">${planOf(r.plan) ? "Tarif o'zgarsa, restoran planshetlarida funksiyalar darhol o'zi yoqiladi yoki yopiladi." : "Tarif tanlanmagan: hozircha hamma funksiya ochiq. Restoran to'layotgan tarifni tanlang."}</p>
-        <div class="ow-plans ow-tariffs">${TARIFFS.map((t) => `<button class="ow-plan ${r.plan === t.id ? "on" : ""}" data-tariff="${t.id}"><b>${t.name}</b><small>${t.tablets} planshet · ${money(t.price)}</small></button>`).join("")}</div>
+        <div class="ow-plans ow-tariffs">${TARIFFS.map((t) => `<button class="ow-plan ${planId(r.plan) === t.id ? "on" : ""}" data-tariff="${t.id}"><b>${t.name}</b><small>${tariffKit(t)}</small><small>Boshlang'ich: ${money(t.setup)}</small><small class="ow-plan-m">${money(t.price)} / oy · $${t.usd}</small></button>`).join("")}</div>
         ${planOf(r.plan) ? `<ul class="ow-feats">${tariffFeatures(r.plan)}</ul>` : ""}
+        <p class="ow-hint">Oylik obuna so'mda: 1 $ = ${RATE.toLocaleString("ru-RU").replace(/\s/g, " ")} so'm (${RATE_DATE}).</p>
       </section>
 
       <section class="ow-sec">
@@ -869,9 +870,12 @@ function bindBot(r) {
   });
 }
 
+// Tarif tarkibi: "2 planshet · 2 soat · 2 tugma · Monoblok"
+const tariffKit = (t) => `${t.tablets} planshet · ${t.watches} soat · ${t.buttons} tugma · ${t.screen}`;
+
 // Tarifda ochiq va yopiq funksiyalar ro'yxati
 function tariffFeatures(planId) {
-  const rank = (id) => TARIFFS.findIndex((t) => t.id === id);
+  const rank = (id) => TARIFFS.findIndex((t) => t.id === planId(id));
   return Object.values(FEATURES).map((f) => {
     const on = rank(planId) >= rank(f.plan);
     return `<li class="${on ? "on" : "off"}">${on ? "✓" : "🔒"} ${esc(f.name)}${on ? "" : ` <small>${esc(planOf(f.plan).name)}</small>`}</li>`;
@@ -881,11 +885,11 @@ function tariffFeatures(planId) {
 // Tarifni o'zgartirish: planshetlar chegarasi tarifga moslanadi, funksiyalar yangi ruxsatnoma bilan o'zi o'zgaradi
 async function setTariff(r, id) {
   const t = planOf(id);
-  if (!t || r.plan === id) return;
+  if (!t || planId(r.plan) === id) return;
   const old = planOf(r.plan);
   const down = old && TARIFFS.indexOf(t) < TARIFFS.indexOf(old);
   const devs = Object.keys(r.devices || {}).length;
-  const msg = `<b>${esc(r.name)}</b> tarifi <b>${t.name}</b> ga o'zgartirilsinmi?<br>Planshetlar chegarasi: <b>${t.tablets}</b>.` +
+  const msg = `<b>${esc(r.name)}</b> tarifi <b>${t.name}</b> ga o'zgartirilsinmi?<br>${tariffKit(t)}<br>Oylik obuna: <b>${money(t.price)}</b> ($${t.usd})<br>Planshetlar chegarasi: <b>${t.tablets}</b>.` +
     (down ? `<br>Yuqori tarif funksiyalari restoranda darhol yopiladi.` : "") +
     (devs > t.tablets ? `<br>⚠️ Hozir ${devs} ta planshet ulangan: ortiqchasini o'zingiz o'chiring.` : "");
   if (!(await confirmBox(msg, "O'zgartirish", { danger: down }))) return;
@@ -905,11 +909,13 @@ function grant(r, months) {
   const from = Math.max(Date.now(), r.until || 0);
   const to = addMonths(from, months);
   const label = PLANS.find(([m]) => m === months)[1];
+  const t = planOf(r.plan);
   modal(`
     <div class="modal-head"><h3>+${label} dostup</h3><button class="icon-btn" data-close>✕</button></div>
     <div class="modal-body">
       <p class="ow-big"><b>${esc(r.name)}</b><br>Dostup <b>${fmtDate(to)}</b> gacha ochiladi.</p>
-      <label class="field"><span>Olingan to'lov, so'm (ixtiyoriy)</span><input id="amt" type="number" inputmode="numeric" min="0" step="1000" placeholder="Masalan: 500000"></label>
+      <label class="field"><span>Olingan to'lov, so'm (ixtiyoriy)</span><input id="amt" type="number" inputmode="numeric" min="0" step="1000" placeholder="Masalan: 1210000" value="${t ? t.price * months : ""}"></label>
+      ${t ? `<p class="ow-hint">${t.name}: ${money(t.price)} / oy × ${months} = <b>${money(t.price * months)}</b>. Birinchi to'lovda boshlang'ich to'lov (${money(t.setup)}) bo'lsa, uni qo'shib yozing.</p>` : ""}
     </div>
     <div class="modal-actions"><button class="btn btn-ghost" data-close>Bekor qilish</button><button class="btn btn-primary btn-lg" id="ok">✓ Dostup berish</button></div>`, {
     onMount(m, close) {
